@@ -1,0 +1,229 @@
+import * as THREE from 'three';
+import * as C from './course.js';
+import { newSim, step, start, DT } from './sim.js';
+import { Terrain } from './terrain.js';
+import { clamp, lerp, smooth } from './noise.js';
+
+const Q = new URLSearchParams(location.search);
+const qn = (k, d) => (Q.has(k) ? parseFloat(Q.get(k)) : d);
+const TEST = Q.has('test'); // the sim only advances through __lr.step()
+
+// ---------- renderer and scene ----------
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
+renderer.setSize(innerWidth, innerHeight);
+document.getElementById('app').appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+const SKY = new THREE.Color(0x8fa8c8);
+scene.background = SKY;
+scene.fog = new THREE.Fog(SKY, 300, 4200);
+const camera = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 0.3, 9000);
+addEventListener('resize', () => {
+  renderer.setSize(innerWidth, innerHeight);
+  camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
+});
+scene.add(new THREE.HemisphereLight(0xcfe0ff, 0x5a6a80, 1.3));
+const sun = new THREE.DirectionalLight(0xfff0dd, 1.6);
+sun.position.set(-300, 400, -200);
+scene.add(sun);
+
+// ---------- terrain and objects (grey-box) ----------
+const treeGeo = new THREE.ConeGeometry(1, 1, 7); treeGeo.translate(0, 0.5, 0);
+const treeMat = new THREE.MeshLambertMaterial({ color: 0x2c4a3a });
+const rockGeo = new THREE.IcosahedronGeometry(1, 0);
+const rockMat = new THREE.MeshLambertMaterial({ color: 0x6b6f78, flatShading: true });
+const M4 = new THREE.Matrix4(), QT = new THREE.Quaternion(), V3 = new THREE.Vector3(), S3 = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
+
+const terrain = new Terrain(scene, new THREE.MeshLambertMaterial({ vertexColors: true }), {
+  colorFn(x, h, z, ny, c) {
+    const rock = smooth((0.8 - ny) / 0.14);
+    const ice = C.legAt(z) === 1 ? 0.12 : 0;
+    c[0] = lerp(0.93 - ice, 0.42, rock); c[1] = lerp(0.95 - ice * 0.3, 0.43, rock); c[2] = lerp(0.99, 0.47, rock);
+  },
+  onChunk(b, grp) {
+    const list = C.obstacles(b);
+    const trees = list.filter((o) => o.type === 'tree'), rocks = list.filter((o) => o.type === 'rock');
+    const mk = (arr, geo, mat, fn) => {
+      if (!arr.length) return;
+      const im = new THREE.InstancedMesh(geo, mat, arr.length);
+      arr.forEach((o, i) => { fn(o); im.setMatrixAt(i, M4); });
+      im.frustumCulled = false; grp.add(im);
+    };
+    mk(trees, treeGeo, treeMat, (o) => M4.compose(V3.set(o.x, o.y - 0.3, o.z), QT.setFromAxisAngle(UP, o.rot), S3.set(o.h * 0.2, o.h, o.h * 0.2)));
+    mk(rocks, rockGeo, rockMat, (o) => M4.compose(V3.set(o.x, o.y + o.r * 0.1, o.z), QT.setFromAxisAngle(UP, o.rot), S3.set(o.r, o.r, o.r)));
+    return null;
+  },
+});
+
+// lantern posts
+const postGeo = new THREE.BoxGeometry(0.14, 2.4, 0.14); postGeo.translate(0, 1.2, 0);
+const lampGeo = new THREE.BoxGeometry(0.42, 0.5, 0.42); lampGeo.translate(0, 2.5, 0);
+const posts = new THREE.InstancedMesh(postGeo, new THREE.MeshLambertMaterial({ color: 0x3a2c22 }), C.lanterns.length);
+const lamps = new THREE.InstancedMesh(lampGeo, new THREE.MeshBasicMaterial({ color: 0xffffff }), C.lanterns.length);
+const LAMP_OFF = new THREE.Color(0x39404d), LAMP_ON = new THREE.Color(0xffb040);
+C.lanterns.forEach((L, i) => {
+  M4.makeTranslation(L.x, L.y, L.z); posts.setMatrixAt(i, M4); lamps.setMatrixAt(i, M4); lamps.setColorAt(i, LAMP_OFF);
+});
+posts.frustumCulled = lamps.frustumCulled = false;
+scene.add(posts, lamps);
+
+// finish marker
+const gate = new THREE.Mesh(new THREE.BoxGeometry(22, 0.6, 0.6), new THREE.MeshBasicMaterial({ color: 0xffb040 }));
+gate.position.set(C.cx(C.FINISH_Z), C.height(C.cx(C.FINISH_Z), C.FINISH_Z) + 6, C.FINISH_Z);
+scene.add(gate);
+
+// rider (grey-box)
+const rider = new THREE.Group();
+const lean = new THREE.Group(); rider.add(lean);
+const board = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.05, 1.55), new THREE.MeshLambertMaterial({ color: 0xd8452e }));
+board.position.y = 0.03; lean.add(board);
+const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.24, 0.8, 4, 10), new THREE.MeshLambertMaterial({ color: 0x2a4d7a }));
+body.position.y = 0.95; lean.add(body);
+const head = new THREE.Mesh(new THREE.SphereGeometry(0.17, 12, 8), new THREE.MeshLambertMaterial({ color: 0xe8e2d8 }));
+head.position.y = 1.72; lean.add(head);
+const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.22, 0.16), new THREE.MeshBasicMaterial({ color: 0xffb040 }));
+lamp.position.set(0, 1.1, -0.34); lean.add(lamp);
+const glow = new THREE.PointLight(0xff9a3c, 30, 22, 1.6); glow.position.copy(lamp.position); lean.add(glow);
+scene.add(rider);
+
+// ---------- input ----------
+const keys = new Set();
+const inp = { steer: 0, tuck: false, brake: false, jump: false, grab: false };
+const KEYMAP = { ArrowLeft: 'l', KeyA: 'l', ArrowRight: 'r', KeyD: 'r', ArrowUp: 'u', KeyW: 'u', ArrowDown: 'd', KeyS: 'd', Space: 'j', ShiftLeft: 'g', ShiftRight: 'g', KeyE: 'g' };
+function readInput() {
+  inp.steer = (keys.has('r') ? 1 : 0) - (keys.has('l') ? 1 : 0);
+  inp.tuck = keys.has('u'); inp.brake = keys.has('d'); inp.jump = keys.has('j'); inp.grab = keys.has('g');
+}
+addEventListener('keydown', (e) => {
+  const k = KEYMAP[e.code];
+  if (k) { keys.add(k); e.preventDefault(); }
+  if (e.code === 'Enter' || e.code === 'Space') { if (sim.mode === 'ready') start(sim); else if (sim.mode === 'done') restart(); }
+  if (e.code === 'KeyR' && sim.mode === 'run') restart(true);
+});
+addEventListener('keyup', (e) => { const k = KEYMAP[e.code]; if (k) keys.delete(k); });
+addEventListener('blur', () => keys.clear());
+
+// ---------- game state ----------
+function simOpts() {
+  const o = {};
+  if (Q.has('leg')) o.z = C.LEGS[clamp(qn('leg', 1) - 1, 0, 3)].z + 20;
+  if (Q.has('z')) o.z = qn('z', 0);
+  if (Q.has('t')) o.clock = qn('t', 0);
+  if (o.z !== undefined) o.speed = qn('v', 14);
+  return o;
+}
+let sim = newSim(simOpts());
+function restart(keepOpts) { sim = newSim(keepOpts ? simOpts() : {}); camPos.set(0, 0, 0); camInit = false; lampsDirty(); hud.card.style.display = 'none'; }
+function lampsDirty() { C.lanterns.forEach((L, i) => lamps.setColorAt(i, sim.litMask[i] ? LAMP_ON : LAMP_OFF)); lamps.instanceColor.needsUpdate = true; }
+
+// ---------- HUD (grey-box) ----------
+const $ = (id) => document.getElementById(id);
+const hud = { speed: $('speed'), score: $('score'), leg: $('leg'), dawn: $('dawnme'), sunm: $('dawnsun'), toast: $('toast'), card: $('card'), clock: $('clock'), mult: $('mult') };
+let toastT = 0;
+function toast(txt, t = 1.6) { hud.toast.textContent = txt; hud.toast.style.opacity = 1; toastT = t; }
+const fmt = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
+function drain() {
+  for (const e of sim.events) {
+    if (e.type === 'lantern') { lamps.setColorAt(e.i, LAMP_ON); lamps.instanceColor.needsUpdate = true; }
+    else if (e.type === 'trick') toast(`${e.name}  +${e.pts}`);
+    else if (e.type === 'wipe') toast('Wipe-out', 1);
+    else if (e.type === 'leg') toast(`${C.LEGS[e.leg].name} - ${C.LEGS[e.leg].line}`, 3);
+    else if (e.type === 'go') toast(`${C.LEGS[0].name} - ${C.LEGS[0].line}`, 3);
+    else if (e.type === 'done') {
+      hud.card.style.display = 'block';
+      hud.card.innerHTML = `<h1>${sim.beatDawn ? 'The flame arrived before the sun.' : 'The sun got there first.'}</h1>
+        <p>Time ${fmt(sim.finishClock)} &nbsp; Lanterns ${sim.lit}/${C.lanterns.length} &nbsp; Style ${sim.score} &nbsp; Best trick ${sim.bestTrick} &nbsp; Falls ${sim.wipes}</p><p>Enter to ride again</p>`;
+    }
+  }
+  sim.events.length = 0;
+}
+
+// ---------- camera ----------
+const camPos = new THREE.Vector3(), camLook = new THREE.Vector3();
+let camInit = false, camYaw = 0, shake = 0;
+function updateCamera(dt, rx, ry, rz) {
+  const sp = Math.hypot(sim.vx, sim.vz);
+  const tyaw = sp > 2 ? Math.atan2(sim.vx, sim.vz) : sim.yaw;
+  let dy = tyaw - camYaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
+  if (!camInit) { camYaw = tyaw; dy = 0; }
+  camYaw += dy * (1 - Math.exp(-dt * 3.2));
+  const dist = 6.4 + sp * 0.07, up = 2.5 - sim.tuck * 0.5;
+  const tx = rx - Math.sin(camYaw) * dist, tz = rz - Math.cos(camYaw) * dist;
+  let ty = ry + up + 1.0;
+  ty = Math.max(ty, C.height(tx, tz) + 1.3);
+  if (!camInit) { camPos.set(tx, ty, tz); camInit = true; }
+  const k = 1 - Math.exp(-dt * 9);
+  camPos.x += (tx - camPos.x) * k; camPos.z += (tz - camPos.z) * k; camPos.y += (ty - camPos.y) * (1 - Math.exp(-dt * 6));
+  camPos.y = Math.max(camPos.y, C.height(camPos.x, camPos.z) + 0.9);
+  shake = Math.max(shake * Math.exp(-dt * 7), sim.impact * 0.25);
+  camera.position.copy(camPos);
+  camera.position.y += Math.sin(performance.now() * 0.05) * shake;
+  camLook.set(rx + Math.sin(camYaw) * 7, ry + 1.2, rz + Math.cos(camYaw) * 7);
+  camera.lookAt(camLook);
+  camera.rotateZ(-sim.lean * 0.05 * Math.min(1, sp / 10));
+  const fov = 60 + clamp(sp - 8, 0, 26) * 0.75;
+  if (Math.abs(fov - camera.fov) > 0.05) { camera.fov += (fov - camera.fov) * 0.08; camera.updateProjectionMatrix(); }
+}
+
+// ---------- frame ----------
+const nrm = new THREE.Vector3(0, 1, 0), fwd = new THREE.Vector3(), side = new THREE.Vector3(), BM = new THREE.Matrix4();
+let acc = 0, last = performance.now(), fps = 60, tumble = 0;
+function render(alpha, dt) {
+  const rx = lerp(sim.px, sim.x, alpha), ry = lerp(sim.py, sim.y, alpha), rz = lerp(sim.pz, sim.z, alpha);
+  let dyaw = sim.yaw - sim.pyaw; dyaw = Math.atan2(Math.sin(dyaw), Math.cos(dyaw));
+  const yaw = sim.pyaw + dyaw * alpha;
+  // orient the rider to the ground when riding, upright in the air
+  const tn = sim.ground ? V3.set(sim.nx, sim.ny, sim.nz) : V3.set(0, 1, 0);
+  nrm.lerp(tn, 1 - Math.exp(-dt * 12)).normalize();
+  fwd.set(Math.sin(yaw), 0, Math.cos(yaw)); fwd.addScaledVector(nrm, -fwd.dot(nrm)).normalize();
+  side.crossVectors(nrm, fwd);
+  BM.makeBasis(side, nrm, fwd); rider.quaternion.setFromRotationMatrix(BM);
+  rider.position.set(rx, ry, rz);
+  tumble = sim.wipeT > 0 ? tumble + sim.wipeSpin * dt : 0;
+  lean.rotation.set(tumble, 0, -sim.lean * 0.5);
+  body.scale.y = 1 - sim.crouch * 0.3; body.position.y = 0.95 - sim.crouch * 0.22; head.position.y = 1.72 - sim.crouch * 0.45;
+  updateCamera(dt, rx, ry, rz);
+  terrain.update(sim.z, 1);
+  renderer.render(scene, camera);
+
+  const sp = Math.hypot(sim.vx, sim.vy, sim.vz);
+  hud.speed.textContent = Math.round(sp * 3.6);
+  hud.score.textContent = sim.score; hud.mult.textContent = sim.mult > 1 ? `x${sim.mult.toFixed(1)}` : '';
+  hud.leg.textContent = C.LEGS[sim.leg].name; hud.clock.textContent = fmt(sim.clock);
+  hud.dawn.style.left = `${clamp(sim.z / C.FINISH_Z, 0, 1) * 100}%`;
+  hud.sunm.style.width = `${clamp(C.sunZ(sim.clock) / C.FINISH_Z, 0, 1) * 100}%`;
+  if (toastT > 0) { toastT -= dt; if (toastT <= 0) hud.toast.style.opacity = 0; }
+  $('title').style.display = sim.mode === 'ready' ? 'block' : 'none';
+}
+function frame(now) {
+  requestAnimationFrame(frame);
+  const dt = Math.min(0.1, (now - last) / 1000); last = now;
+  fps = lerp(fps, 1 / Math.max(dt, 1e-4), 0.05);
+  if (!TEST) {
+    acc += dt;
+    let nSteps = 0;
+    while (acc >= DT && nSteps++ < 16) { readInput(); step(sim, inp); acc -= DT; }
+    if (acc > DT) acc = 0;
+  }
+  drain();
+  render(TEST ? 1 : acc / DT, dt);
+}
+
+// ---------- test hooks ----------
+window.__lr = {
+  get sim() { return sim; },
+  fps: () => fps,
+  step(nTicks) { for (let i = 0; i < nTicks; i++) { readInput(); step(sim, inp); } return this.state(); },
+  state() {
+    return {
+      mode: sim.mode, x: sim.x, y: sim.y, z: sim.z, yaw: sim.yaw, speed: Math.hypot(sim.vx, sim.vy, sim.vz), vx: sim.vx, vz: sim.vz,
+      ground: sim.ground, wipeT: sim.wipeT, clock: sim.clock, leg: sim.leg, score: sim.score, lit: sim.lit, wipes: sim.wipes,
+      beatDawn: sim.beatDawn, finishClock: sim.finishClock, sunZ: C.sunZ(sim.clock), tick: sim.tick,
+    };
+  },
+  lineX: (z) => C.lineX(z),
+  info: () => ({ finishZ: C.FINISH_Z, lanterns: C.lanterns.length, renderer: renderer.info.render, mem: renderer.info.memory }),
+};
+
+terrain.update(sim.z, 40);
+requestAnimationFrame(frame);
