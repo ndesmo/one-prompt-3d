@@ -50,7 +50,11 @@ export class RiderView {
           m.envMapIntensity = 0;
           if (m.name === 'Lens') { m.metalness = 0.2; m.roughness = 0.25; m.emissive = new THREE.Color(0x802a08); m.emissiveIntensity = 0.6; }
           if (m.name === 'Iron') m.metalness = 0.3;
-          lit(m);
+          // a little self-fill so the red jacket still reads under blue-hour light
+          const fill = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+  totalEmissiveRadiance += diffuseColor.rgb * 0.16;`); };
+          fill.key = 'riderfill';
+          lit(m, fill);
         }
       }
     });
