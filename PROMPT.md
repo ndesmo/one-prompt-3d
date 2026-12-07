@@ -63,26 +63,27 @@ issue saying exactly what is needed and carry on with other work.
 
 ## Tools on this machine
 
-These are installed locally and you may use them. None is needed; code-generated assets are
-still fine. Check that each works before you plan around it.
+These are installed locally and you may use them. Check that each works before you plan
+around it.
 
-- **Blender** (5.x, in the usual `Program Files/Blender Foundation` place, or `blender` on
-  PATH). Run it windowless with `--background --factory-startup --python <script>` to build
-  meshes, rigs and animations from a committed Python script and export them as GLB. Keep the
-  script in the repository so every model can be rebuilt, and keep triangle counts sensible
-  for a browser.
-- **Blender MCP** (tools named `mcp__blender__*`, if they are listed in your session). These
-  drive the owner's live Blender, so they work only while Blender is open with its add-on
-  running; if they fail, fall back to windowless Blender. Their value is `look`: you can see a
-  model or scene rendered and iterate on it by eye. Whatever you arrive at this way must still
-  end up as a committed script that rebuilds it. `search_assets` and `import_asset` may be used
-  only for CC0 assets (Poly Haven), recorded in `ASSETS.md`. You may call `generate_3d`, which
-  makes one textured model from a description in a few minutes. Each call can spend one of
-  the owner's credits, so use it for the models the player looks at most, not for filler, and
-  look at each result before asking for another. A generated model arrives at an arbitrary
-  scale and often with far too many triangles: size it, reduce it for the browser, and record
-  it in `ASSETS.md` with the description you gave. Do not call `generate_image`,
-  `generate_video` or `generate_gaussian_world`.
+- **Blender, through the Blender MCP tools** (named `mcp__blender__*`). The owner has
+  Blender open and is watching it, and wants to see the work happen there. Do all Blender work
+  in that live window through these tools; do not start a separate windowless Blender. Keep
+  the viewport framed on what you are working on. If the tools stop responding, say so in the
+  owner issue and carry on with other work until they are back.
+  - `look` shows you the rendered result, so iterate on models and scenes by eye.
+  - Build models with scripts you run through `execute_blender_code`, and commit each script
+    so the model can be rebuilt. Export GLB, and keep triangle counts sensible for a browser.
+  - `generate_3d` (Hyper3D is switched on, on a free trial that may run out) makes one
+    textured model from a description in a few minutes. Use it for the models the player
+    looks at most, not for filler, and look at each result before asking for another. A
+    generated model arrives at an arbitrary scale and often with far too many triangles: size
+    it, reduce it for the browser, and record it in `ASSETS.md` with the description you gave.
+  - `search_assets` and `import_asset` may be used with Poly Haven (switched on, all CC0) for
+    HDRIs, textures and models, recorded in `ASSETS.md`.
+  - Do not call `generate_image`, `generate_video` or `generate_gaussian_world`.
+  - The scene belongs to you for this project. Save your working `.blend` files inside the
+    repository's ignored `.playwright-mcp/` folder or another ignored folder, not in git.
 - **FLUX.1 [schnell]** through a local ComfyUI (data folder `~/Documents/ComfyUI2`, app under
   the user's local `Programs/ComfyUI`; start its `main.py` with ComfyUI's own Python, bound to
   localhost, and post a workflow to its HTTP API). Good for textures, skies, decals and concept
