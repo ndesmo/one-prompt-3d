@@ -1,0 +1,122 @@
+# PROMPT.md
+
+This file is the prompt this repository started from. Keep it unchanged so anyone can see
+where the game began. Record later decisions in `DESIGN.md` and `PROGRESS.md`.
+
+## The situation
+
+This repository is yours. One person owns it; they will play what you make and tell you what
+they think, but they are not watching you work, so do not wait on them.
+
+This is the third attempt at the same goal, and the first two failed in opposite ways:
+
+- The first gave the job to a studio of six agent roles with gates, ledgers and a reviewer on
+  every change. In four days it wrote more tooling than game and nobody played anything.
+- The second gave one agent a prompt that stressed small scope. It stopped after 34 minutes
+  with a tidy 2D grid puzzle of about 1,400 lines. It worked, and it was nowhere near what the
+  owner wanted.
+
+So: no process to speak of, and far more ambition. Expect this to take many hours over
+several sessions. Finishing quickly is not a goal.
+
+## What to make
+
+A **3D** game for the browser whose first minute makes someone say "an AI made this?" and
+whose next ten minutes hold up. Think of it as a vertical slice: one place, one core mechanic,
+ten to fifteen minutes of play with a real ending, at the highest visual and tactile quality
+you can reach.
+
+- **The look is a first-class goal.** Lighting, atmosphere, motion, camera and sound deserve
+  as much of your effort as the rules do. A grey-box that plays correctly is a milestone, not
+  a result.
+- **Feel matters as much as the look.** Movement and the main action should be responsive and
+  satisfying before anything else is added.
+- **Cut breadth, never depth.** One place and one mechanic, explored properly, beats three of
+  each. Do not cut visual quality, feel or the ending to save time; cut content instead.
+- **It must be your own.** Do not recreate an existing game or borrow its characters, places,
+  devices, art or music. Working in a genre is fine.
+- **Get past your first idea.** Before choosing, write down five different concepts and throw
+  away the one you thought of first. The last attempt's first idea was a lighthouse keeper
+  collecting glowing pearls by the sea, so the sea, coasts, tides, lighthouses and collecting
+  glowing things are all off the table this time, as is anything that feels like the default
+  cosy-melancholy indie game.
+- It must load from a static site with no account, server or payment, and run at a steady
+  frame rate on an ordinary laptop. Keyboard and mouse first; touch if the design allows.
+
+## What is already set up
+
+Everything that needs the repository's owner has been done, so you should not need to change
+any repository settings or call any admin API. If something like that does block you, open an
+issue saying exactly what is needed and carry on with other work.
+
+- **Deploys.** Every push to `main` runs `.github/workflows/deploy.yml` and publishes to
+  https://ndesmo.github.io/one-prompt-3d/. If `package.json` has a `build` script the site is
+  `dist/`; otherwise it is the repository root. The site lives under a sub-path, so use
+  relative asset URLs (with Vite, `base: './'`). You may edit the workflow, for example to run
+  your playthrough before deploying.
+- **Permissions.** `.claude/settings.json` allows git, npm, npx, node, the `gh issue`, `gh run`
+  and `gh workflow` commands, and the Playwright browser tools. Run git steps as separate
+  simple commands (add, then commit, then push) rather than one long chain.
+- **Screenshots.** Save them inside the repository under `.playwright-mcp/`, which is ignored
+  by git; the browser tools cannot write elsewhere.
+- **Licence.** The code is Apache-2.0 (`LICENSE`).
+
+## How to work
+
+1. Write `DESIGN.md` first: the five concepts and why you chose one, what the player does
+   minute to minute, what will make it striking to look at, how it ends, and what you are
+   leaving out. One or two pages.
+2. Work through these milestones in order. Deploy at each one, check the public page really
+   shows it, and update the single owner issue (create it at the first milestone) with what
+   to play and what to look for.
+   - **Playable.** The core mechanic in a grey-box 3D scene, controllable, on the public page.
+     Aim for this in the first session.
+   - **The look.** One part of the game at the visual and audio quality you intend for all of
+     it. Do not move on until a screenshot of it would stop someone scrolling.
+   - **Complete.** Start to ending, everything at that quality, with a title screen and an
+     ending.
+   - **Polished.** The weakest ten things a new player would hit, fixed.
+3. Play your own build constantly, in a real browser, with real key and mouse input. Take
+   screenshots from several camera positions and look at them. In 3D most of what is wrong is
+   visible only in the frame: clipping, muddy lighting, a camera inside a wall, objects that
+   float. Check the frame rate while you are there.
+4. Keep the simulation on a fixed timestep with seeded randomness, and keep one automated
+   playthrough that reaches the ending by sending real input events to the page. A hook to
+   step time is fine; calling game functions to skip play is not. Keep it reliable.
+5. Always work on the weakest thing as a player would meet it, not on the most interesting
+   engineering problem.
+6. At each milestone, start a fresh subagent that sees only the running build and
+   `DESIGN.md`, never the source. Have it play as a new player and name the weakest things,
+   with evidence from frames. Tell it to be hard to impress: reviewers like you tend to be
+   generous to work like yours, and talk themselves out of real problems. Fix what it finds
+   before moving on. Do not review individual commits this way.
+7. At the end of every session, update `PROGRESS.md`: which milestone you are on, what works,
+   what is weak, and what to do next. When a session starts with "continue", read
+   `PROMPT.md`, `DESIGN.md` and `PROGRESS.md`, play the current build, and carry on from
+   there.
+
+## What not to build
+
+No roles, supervisors, governance documents, ledgers or review policies. No tooling the game
+does not need this week. Use issues only for the owner's play request and for things that
+truly need the owner. Commit small steps straight to `main`; never force-push.
+
+## Honesty
+
+You can verify that the game works and judge whether it looks good in a frame. You cannot know
+whether it is fun; only a person can. Say which of your claims were checked by a test, which
+you saw in rendered frames, and which are your opinion. Never report a result you did not get.
+
+## Assets and privacy
+
+Use any open-source libraries you like. Prefer geometry, textures, shaders and sound you
+generate in code. Anything from a third party needs a licence that allows redistribution,
+recorded in `ASSETS.md` with its source. Commit no personal names, email addresses or machine
+paths.
+
+## When to stop
+
+After the **Polished** milestone: the game plays from start to ending on the public page, the
+automated playthrough passes, and `README.md` says how to play, what you verified and what is
+still weak. Report what you built, how long it took and what you would do next. If a session
+has to end before then, leave `PROGRESS.md` accurate so the next one can continue.
