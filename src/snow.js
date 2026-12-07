@@ -58,9 +58,13 @@ float lrGlint(vec2 xz, float cell, vec3 vd){
   vec3 lrP = vLrWorld;
   float lrDist = length(vViewPosition);
   vec4 d1 = texture2D(uDetail, lrP.xz * 0.31);
-  vec4 d2 = texture2D(uDetail, vec2(lrP.x * 0.9 + lrP.z * 0.35, lrP.z * 0.9 - lrP.x * 0.35) * vec2(0.021, 0.061));
+  vec4 d2 = texture2D(uDetail, vec2(lrP.x * 0.9 + lrP.z * 0.35, lrP.z * 0.9 - lrP.x * 0.35) * vec2(0.034, 0.052));
   vec4 d3 = texture2D(uDetail, lrP.zx * 0.0113 + 0.37);
-  float lrRock = smoothstep(0.42, 0.58, vMat.x + (d3.a - 0.5) * 0.5 + (d2.b - 0.5) * 0.25);
+  float farK = 1.0 - smoothstep(500.0, 2200.0, lrDist);
+  vec4 f1 = texture2D(uDetail, lrP.xz * 0.0031 + 0.11), f2 = texture2D(uDetail, lrP.zx * 0.00083 + 0.53);
+  float farN = (f1.b - 0.5) * 0.55 + (f2.a - 0.5) * 0.5 + (f1.a - 0.5) * 0.3;
+  float lrRock = smoothstep(0.42, 0.58, vMat.x + mix(farN, (d3.a - 0.5) * 0.5 + (d2.b - 0.5) * 0.25, farK));
+  d2 = mix(vec4(0.5, 0.5, f1.b, f2.a), d2, farK); d3 = mix(vec4(0.5, 0.5, f2.b, 0.5), d3, farK);
   float lrIce = smoothstep(0.45, 0.6, vMat.y + (d3.b - 0.5) * 0.7);
   lrIce *= 1.0 - lrRock;
   vec3 rockCol = mix(vec3(0.20, 0.20, 0.24), vec3(0.38, 0.35, 0.35), d2.a) * (0.6 + 0.8 * d1.b);
@@ -71,7 +75,8 @@ float lrGlint(vec2 xz, float cell, vec3 vd){
 `);
     sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
   float nearK = smoothstep(90.0, 10.0, lrDist);
-  vec2 dn = (d1.rg - 0.5) * (0.22 * nearK) + (d2.rg - 0.5) * 0.5 + (d3.rg - 0.5) * 0.35;
+  vec2 dn = (d1.rg - 0.5) * (0.22 * nearK) + (d2.rg - 0.5) * 0.3 + (d3.rg - 0.5) * 0.35;
+  dn += ((f1.rg - 0.5) * 1.6 + (f2.rg - 0.5) * 1.2) * (1.0 - farK);
   dn = mix(dn, (d1.rg - 0.5) * 1.3 * nearK + (d2.rg - 0.5) * 1.5 + (d3.rg - 0.5) * 1.2, lrRock);
   dn *= 1.0 - 0.75 * lrIce;
   normal = normalize(normal + mat3(viewMatrix) * vec3(dn.x, 0.0, dn.y));

@@ -304,7 +304,7 @@ def build_lod0(name, spec, mat):
 
 def build_lod1(name, spec, mat, plan):
     """The same boughs as LOD0 (same positions, lengths and droop), each cut
-    down to one drooping needle triangle with one snow triangle lying on it."""
+    down to a two-triangle tent: one face needles, the other snow."""
     rng = random.Random(spec["seed"] + 1000)
     b = pc.Builder()
     up = Vector((0, 0, 1))
@@ -336,29 +336,37 @@ def build_lod1(name, spec, mat, plan):
         tint = 1.0 + rng.uniform(-0.25, 0.25)
         green = tuple(c * tint for c in NEEDLE_MID)
         gtip = tuple(c * tint for c in NEEDLE_TIP)
-        sag = 0.55
-        m = rng.choice((1.0, -1.0))
-        ta, tb = 1.04, rng.uniform(0.78, 0.92)
+        tent = 0.8
+        m = rng.choice((1.0, -1.0))          # which side carries the snow
+        t_tip = 1.03
+        t_edge = rng.uniform(0.45, 0.6)
+        p_root = spine(0.05) + up * 0.08
+        p_tip = spine(t_tip) - up * (length * 0.05)
+        p_tip.z = max(GROUND_CLEAR - 0.12, p_tip.z)
 
-        def fan(t, s, lift=0.0):
-            p = spine(t) + side * (s * m) - up * (abs(s) * sag) + up * lift
+        def edge(sgn):
+            w = hw * rng.uniform(0.85, 1.15)
+            p = spine(t_edge) + side * (sgn * w) - up * (w * tent)
             p.z = max(GROUND_CLEAR - 0.12, p.z)
             return p
 
-        # needles: one drooping triangle with two unequal tips
-        g0 = b.v(fan(0.05, 0.0), NEEDLE_DARK, radial * 0.5 + up * 0.8, 0.6)
-        g1 = b.v(fan(ta, hw * 0.75), gtip, radial * 0.7 + side * m * 0.4 + up * 0.5, 0.6)
-        g2 = b.v(fan(tb, -hw * 0.95), green, radial * 0.7 - side * m * 0.4 + up * 0.5, 0.6)
+        # one tent face is needles ...
+        n_side = radial * 0.6 - side * m * 0.5 + up * 0.5
+        g0 = b.v(p_root, NEEDLE_DARK, n_side, 0.5)
+        g1 = b.v(p_tip, gtip, n_side, 0.5)
+        g2 = b.v(edge(-m), green, n_side, 0.5)
         b.f((g0, g1, g2), up=up)
+        # ... the other carries the snow, fading to needles at its hanging corner
+        s_side = radial * 0.4 + side * m * 0.3 + up * 0.8
         if snow > 0.0:
-            # snow: a smaller triangle lying just above it
-            k = 0.70 + 0.20 * snow
             sc = mix(SNOW, SNOW_SHADE, rng.uniform(0.0, 0.3))
-            lift = 0.10 + 0.10 * snow
-            s0 = b.v(fan(0.08, 0.0, lift + 0.08), sc, up, 0.7)
-            s1 = b.v(fan(ta * k, hw * 0.75 * k, lift), sc, up, 0.7)
-            s2 = b.v(fan(tb * k, -hw * 0.95 * k, lift), mix(sc, SNOW_SHADE, 0.6), up, 0.7)
-            b.f((s0, s1, s2), up=up)
+            c0, c1, c2 = sc, mix(sc, gtip, 0.55 - 0.3 * snow), mix(green, sc, 0.25)
+        else:
+            c0, c1, c2 = NEEDLE_DARK, gtip, green
+        s0 = b.v(p_root, c0, s_side, 0.5)
+        s1 = b.v(p_tip, c1, s_side, 0.5)
+        s2 = b.v(edge(m), c2, s_side, 0.5)
+        b.f((s0, s1, s2), up=up)
     ob = b.build(name, [mat])
     pc.triangulate(ob)
     return ob

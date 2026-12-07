@@ -118,7 +118,7 @@ export class Terrain {
 // The far range: one coarse static mesh of the whole world out to the horizon, sunk
 // along the route so the detailed chunks always draw over it.
 export function buildBackdrop(material) {
-  const step = 250, x0 = -15000, z0 = -11000, nx = 120, nz = 132;
+  const step = 125, x0 = -15000, z0 = -11000, nx = 240, nz = 264;
   const g = buildPatch(x0, z0, nx, nz, step, 0, (x, h, z, ny, c) => {
     c[0] = Math.min(1, Math.max(0, (0.8 - ny) / 0.2)) * 0.95; c[1] = 0; c[2] = 0.6;
   });

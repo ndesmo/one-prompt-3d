@@ -6,6 +6,7 @@ import { clamp, lerp, smooth, fbm } from './noise.js';
 import { Atmosphere, lit, U } from './atmo.js';
 import { makeSnowMaterial, snowMask } from './snow.js';
 import { Powder, Track, ContactShadow, LanternGlows, emitSpray } from './fx.js';
+import { GameAudio } from './audio.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -99,6 +100,7 @@ scene.add(rider);
 
 const powder = new Powder(scene), track = new Track(scene), cshadow = new ContactShadow(scene), glows = new LanternGlows(scene, C.lanterns);
 const ambCol = new THREE.Color();
+const audio = new GameAudio();
 
 // ---------- input ----------
 const keys = new Set();
@@ -111,6 +113,8 @@ function readInput() {
 addEventListener('keydown', (e) => {
   const k = KEYMAP[e.code];
   if (k) { keys.add(k); e.preventDefault(); }
+  if (!e.repeat && e.isTrusted !== false) audio.start();
+  if (e.code === 'KeyM') audio.setMuted(!audio.muted);
   if (e.code === 'Enter' || e.code === 'Space') { if (sim.mode === 'ready') start(sim); else if (sim.mode === 'done') restart(); }
   if (e.code === 'KeyR' && sim.mode === 'run') restart(true);
 });
@@ -138,10 +142,12 @@ function toast(txt, t = 1.6) { hud.toast.textContent = txt; hud.toast.style.opac
 const fmt = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
 function drain() {
   for (const e of sim.events) {
-    if (e.type === 'lantern') { lamps.setColorAt(e.i, LAMP_ON); lamps.instanceColor.needsUpdate = true; glows.light(e.i); }
-    else if (e.type === 'land') powder.burst(sim.x, sim.y, sim.z, Math.min(90, 12 + e.vn * 9), 1.2 + e.vn * 0.25, sim.vx, sim.vz);
-    else if (e.type === 'trick') toast(`${e.name}  +${e.pts}`);
-    else if (e.type === 'wipe') { toast('Wipe-out', 1); powder.burst(sim.x, sim.y, sim.z, 110, 4.5, sim.vx, sim.vz); }
+    if (e.type === 'lantern') { lamps.setColorAt(e.i, LAMP_ON); lamps.instanceColor.needsUpdate = true; glows.light(e.i); audio.lantern(e.streak); }
+    else if (e.type === 'pop') audio.burst(0.18, 2400, 0.16);
+    else if (e.type === 'finish') audio.finish();
+    else if (e.type === 'land') { audio.thump(Math.min(1, 0.25 + e.vn / 9)); powder.burst(sim.x, sim.y, sim.z, Math.min(90, 12 + e.vn * 9), 1.2 + e.vn * 0.25, sim.vx, sim.vz); }
+    else if (e.type === 'trick') { toast(`${e.name}  +${e.pts}`); audio.trick(e.pts > 500); }
+    else if (e.type === 'wipe') { toast('Wipe-out', 1); audio.thump(1, 1); audio.burst(0.4, 700, 0.6); powder.burst(sim.x, sim.y, sim.z, 110, 4.5, sim.vx, sim.vz); }
     else if (e.type === 'leg') toast(`${C.LEGS[e.leg].name} - ${C.LEGS[e.leg].line}`, 3);
     else if (e.type === 'go') toast(`${C.LEGS[0].name} - ${C.LEGS[0].line}`, 3);
     else if (e.type === 'done') {
@@ -207,6 +213,7 @@ function render(alpha, dt, now) {
   powder.update(dt, ambCol, renderer.domElement.height, camera.fov);
   track.update(sim, yaw); cshadow.update(rx, ry, rz, yaw); glows.update(dt);
   composer.render();
+  audio.update(dt, { speed: Math.hypot(sim.vx, sim.vy, sim.vz), ground: sim.ground, spray: sim.spray, live: sim.mode === 'run' || sim.mode === 'finish', title: sim.mode === 'ready', dawn: atmo.p });
 
   const sp = Math.hypot(sim.vx, sim.vy, sim.vz);
   hud.speed.textContent = Math.round(sp * 3.6);
