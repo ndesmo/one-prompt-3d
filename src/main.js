@@ -8,6 +8,7 @@ import { makeSnowMaterial, snowMask } from './snow.js';
 import { Powder, Track, ContactShadow, LanternGlows, emitSpray } from './fx.js';
 import { GameAudio } from './audio.js';
 import * as HUD from './hud.js';
+import { RiderView } from './riderview.js';
 import { loadAll } from './models.js';
 import { Forest } from './forest.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
@@ -109,19 +110,11 @@ const gate = new THREE.Mesh(new THREE.BoxGeometry(22, 0.6, 0.6), new THREE.MeshB
 gate.position.set(C.cx(C.FINISH_Z), C.height(C.cx(C.FINISH_Z), C.FINISH_Z) + 6, C.FINISH_Z);
 scene.add(gate);
 
-// rider (grey-box)
-const rider = new THREE.Group();
-const lean = new THREE.Group(); rider.add(lean);
-const board = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.05, 1.55), lit(new THREE.MeshLambertMaterial({ color: 0xd8452e })));
-board.position.y = 0.03; lean.add(board);
-const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.24, 0.8, 4, 10), lit(new THREE.MeshLambertMaterial({ color: 0x2a4d7a })));
-body.position.y = 0.95; lean.add(body);
-const head = new THREE.Mesh(new THREE.SphereGeometry(0.17, 12, 8), lit(new THREE.MeshLambertMaterial({ color: 0xe8e2d8 })));
-head.position.y = 1.72; lean.add(head);
-const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.22, 0.16), new THREE.MeshBasicMaterial({ color: 0xffb040 }));
-lamp.position.set(0, 1.1, -0.34); lean.add(lamp);
-const glow = new THREE.PointLight(0xff9a3c, 16, 24, 1.7); glow.position.copy(lamp.position); lean.add(glow);
-scene.add(rider);
+// rider
+const riderView = await RiderView.load();
+const rider = riderView.group;
+const glow = new THREE.PointLight(0xff9a3c, 11, 26, 1.6);
+scene.add(rider, glow);
 
 const powder = new Powder(scene), track = new Track(scene), cshadow = new ContactShadow(scene), glows = new LanternGlows(scene, C.lanterns);
 const ambCol = new THREE.Color();
@@ -185,9 +178,11 @@ function updateCamera(dt, rx, ry, rz) {
   let dy = tyaw - camYaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
   if (!camInit) { camYaw = tyaw; dy = 0; }
   camYaw += dy * (1 - Math.exp(-dt * 3.2));
-  const dist = 6.4 + sp * 0.07, up = 2.5 - sim.tuck * 0.5;
-  const tx = rx - Math.sin(camYaw) * dist, tz = rz - Math.cos(camYaw) * dist;
-  let ty = ry + up + 1.0;
+  const CK = qn('camk', 1);
+  const dist = (4.3 + sp * 0.055) * CK, up = (1.75 - sim.tuck * 0.35) * (0.5 + 0.5 * CK);
+  const co = qn('camo', 0);
+  const tx = rx - Math.sin(camYaw + co) * dist, tz = rz - Math.cos(camYaw + co) * dist;
+  let ty = ry + up + 0.8;
   ty = Math.max(ty, C.height(tx, tz) + 1.3);
   if (!camInit) { camPos.set(tx, ty, tz); camInit = true; }
   const k = 1 - Math.exp(-dt * 9);
@@ -196,7 +191,7 @@ function updateCamera(dt, rx, ry, rz) {
   shake = Math.max(shake * Math.exp(-dt * 7), sim.impact * 0.25);
   camera.position.copy(camPos);
   camera.position.y += Math.sin(performance.now() * 0.05) * shake;
-  camLook.set(rx + Math.sin(camYaw) * 7, ry + 1.2, rz + Math.cos(camYaw) * 7);
+  camLook.set(rx + Math.sin(camYaw + qn('camo', 0)) * 7 * CK, ry + 1.15, rz + Math.cos(camYaw + qn('camo', 0)) * 7 * CK);
   camera.lookAt(camLook);
   camera.rotateZ(-sim.lean * 0.05 * Math.min(1, sp / 10));
   const fov = 60 + clamp(sp - 8, 0, 26) * 0.75;
@@ -217,12 +212,12 @@ function render(alpha, dt, now) {
   side.crossVectors(nrm, fwd);
   BM.makeBasis(side, nrm, fwd); rider.quaternion.setFromRotationMatrix(BM);
   rider.position.set(rx, ry, rz);
-  tumble = sim.wipeT > 0 ? tumble + sim.wipeSpin * dt : 0;
-  lean.rotation.set(tumble, 0, -sim.lean * 0.5);
-  body.scale.y = 1 - sim.crouch * 0.3; body.position.y = 0.95 - sim.crouch * 0.22; head.position.y = 1.72 - sim.crouch * 0.45;
+  rider.updateWorldMatrix(true, false);
+  riderView.update(sim, dt, now / 1000);
+  glow.position.copy(riderView.lanternPos); glow.position.y -= 0.25;
   updateCamera(dt, rx, ry, rz);
   camera.updateMatrixWorld();
-  glow.getWorldPosition(U.uLanternPos.value);
+  U.uLanternPos.value.copy(glow.position);
   atmo.update(Q.has('tod') ? qn('tod', 0) : sim.clock, now / 1000, camera, rider.position);
   terrain.update(sim.z, 1);
   forest.update(rx, rz, C.BUCKET);

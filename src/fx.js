@@ -32,7 +32,7 @@ export class Powder {
           float ld = distance(vW, uLanternPos);
           float sm = smoothstep(-uSunSoft, uSunSoft, dot(uSunPlane.xyz, vW) + uSunPlane.w);
           vec3 col = uAmb + uMoonCol * 0.7 + uSunCol * sm * 0.35 + uLanternCol * (1.1 / (1.0 + ld * ld * 0.3));
-          gl_FragColor = vec4(col * 0.85, a * vA * 0.42);
+          gl_FragColor = vec4(col * 0.85, a * vA * 0.24);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
         }`,
@@ -220,7 +220,7 @@ export function emitSpray(powder, sim, rx, ry, rz, fwd, side, dt) {
   if (!sim.ground || sim.mode === 'ready' || sim.mode === 'done') return;
   const sp = Math.hypot(sim.vx, sim.vz);
   const k = Math.min(1.4, sim.spray) * Math.min(1, sp / 9);
-  carry += (k * 520 + Math.min(sp, 20) * 1.2) * dt;
+  carry += (k * 230 + Math.min(sp, 20) * 1.0) * dt;
   const e = sim.edge >= 0 ? 1 : -1;
   while (carry >= 1) {
     carry -= 1;
