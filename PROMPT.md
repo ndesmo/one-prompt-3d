@@ -76,9 +76,13 @@ still fine. Check that each works before you plan around it.
   running; if they fail, fall back to windowless Blender. Their value is `look`: you can see a
   model or scene rendered and iterate on it by eye. Whatever you arrive at this way must still
   end up as a committed script that rebuilds it. `search_assets` and `import_asset` may be used
-  only for CC0 assets (Poly Haven), recorded in `ASSETS.md`. Do not call `generate_3d`,
-  `generate_image`, `generate_video` or `generate_gaussian_world`: they can spend the owner's
-  credits.
+  only for CC0 assets (Poly Haven), recorded in `ASSETS.md`. You may call `generate_3d`, which
+  makes one textured model from a description in a few minutes. Each call can spend one of
+  the owner's credits, so use it for the models the player looks at most, not for filler, and
+  look at each result before asking for another. A generated model arrives at an arbitrary
+  scale and often with far too many triangles: size it, reduce it for the browser, and record
+  it in `ASSETS.md` with the description you gave. Do not call `generate_image`,
+  `generate_video` or `generate_gaussian_world`.
 - **FLUX.1 [schnell]** through a local ComfyUI (data folder `~/Documents/ComfyUI2`, app under
   the user's local `Programs/ComfyUI`; start its `main.py` with ComfyUI's own Python, bound to
   localhost, and post a workflow to its HTTP API). Good for textures, skies, decals and concept
