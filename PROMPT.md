@@ -63,7 +63,7 @@ issue saying exactly what is needed and carry on with other work.
 
 ## Tools on this machine
 
-These are installed locally and you may use them. Neither is needed; code-generated assets are
+These are installed locally and you may use them. None is needed; code-generated assets are
 still fine. Check that each works before you plan around it.
 
 - **Blender** (5.x, in the usual `Program Files/Blender Foundation` place, or `blender` on
@@ -71,6 +71,14 @@ still fine. Check that each works before you plan around it.
   meshes, rigs and animations from a committed Python script and export them as GLB. Keep the
   script in the repository so every model can be rebuilt, and keep triangle counts sensible
   for a browser.
+- **Blender MCP** (tools named `mcp__blender__*`, if they are listed in your session). These
+  drive the owner's live Blender, so they work only while Blender is open with its add-on
+  running; if they fail, fall back to windowless Blender. Their value is `look`: you can see a
+  model or scene rendered and iterate on it by eye. Whatever you arrive at this way must still
+  end up as a committed script that rebuilds it. `search_assets` and `import_asset` may be used
+  only for CC0 assets (Poly Haven), recorded in `ASSETS.md`. Do not call `generate_3d`,
+  `generate_image`, `generate_video` or `generate_gaussian_world`: they can spend the owner's
+  credits.
 - **FLUX.1 [schnell]** through a local ComfyUI (data folder `~/Documents/ComfyUI2`, app under
   the user's local `Programs/ComfyUI`; start its `main.py` with ComfyUI's own Python, bound to
   localhost, and post a workflow to its HTTP API). Good for textures, skies, decals and concept
