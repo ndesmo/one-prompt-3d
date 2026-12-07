@@ -8,13 +8,16 @@ where the game began. Record later decisions in `DESIGN.md` and `PROGRESS.md`.
 This repository is yours. One person owns it; they will play what you make and tell you what
 they think, but they are not watching you work, so do not wait on them.
 
-This is the third attempt at the same goal, and the first two failed in opposite ways:
+This is a later attempt at the same goal. Earlier ones went wrong in different ways:
 
 - The first gave the job to a studio of six agent roles with gates, ledgers and a reviewer on
   every change. In four days it wrote more tooling than game and nobody played anything.
 - The second gave one agent a prompt that stressed small scope. It stopped after 34 minutes
   with a tidy 2D grid puzzle of about 1,400 lines. It worked, and it was nowhere near what the
   owner wanted.
+- A later start, told to get past its first idea, designed an abstract game about turning
+  the sun and walking in shadows. Clever, and not the recognisable kind of game the owner
+  wants.
 
 So: no process to speak of, and far more ambition. Expect this to take many hours over
 several sessions. Finishing quickly is not a goal.
@@ -33,13 +36,23 @@ you can reach.
   satisfying before anything else is added.
 - **Cut breadth, never depth.** One place and one mechanic, explored properly, beats three of
   each. Do not cut visual quality, feel or the ending to save time; cut content instead.
-- **It must be your own.** Do not recreate an existing game or borrow its characters, places,
-  devices, art or music. Working in a genre is fine.
-- **Get past your first idea.** Before choosing, write down five different concepts and throw
-  away the one you thought of first. The last attempt's first idea was a lighthouse keeper
-  collecting glowing pearls by the sea, so the sea, coasts, tides, lighthouses and collecting
-  glowing things are all off the table this time, as is anything that feels like the default
-  cosy-melancholy indie game.
+- **A familiar genre, played straight.** The owner wants a game people recognise at a glance:
+  an action-adventure, a racer, a shooter, a platformer and so on, with the controls and
+  conventions players already know. The last attempt invented an abstract mechanic of its own
+  and the owner found it weird. Put the originality into the setting, the characters and the
+  content, not into a new kind of game.
+- **It must be your own.** Do not recreate a specific existing game or borrow its characters,
+  places, signature devices, art or music. Working inside a genre is exactly what is wanted.
+- **Choose the concept by this procedure**, and show each step in `DESIGN.md`:
+  1. List every familiar 3D game genre you can think of; aim for at least twelve.
+  2. For each genre, write two or three one-line game ideas.
+  3. Score every idea from 1 to 5 on each of: how impressive it can look with the tools you
+     have, how good it can feel to control, how sure you are of finishing it at quality, and
+     how instantly a player will understand it. Total the scores and rank the ideas.
+  4. Take the top five, and pick one of them with a real random draw: run a command that
+     prints a random number from 1 to 5 and take that rank. Do not choose in your head; left
+     to yourself you pick the same favourites every time. Record the command and its result.
+  One exclusion: nothing set by the sea or on a coast, which an earlier attempt already did.
 - It must load from a static site with no account, server or payment, and run at a steady
   frame rate on an ordinary laptop. Keyboard and mouse first; touch if the design allows.
 
@@ -96,9 +109,9 @@ around it.
 
 ## How to work
 
-1. Write `DESIGN.md` first: the five concepts and why you chose one, what the player does
-   minute to minute, what will make it striking to look at, how it ends, and what you are
-   leaving out. One or two pages.
+1. Write `DESIGN.md` first: the genre list, the ideas, the scores and the draw, then for the
+   chosen idea what the player does minute to minute, what will make it striking to look at,
+   how it ends, and what you are leaving out.
 2. Work through these milestones in order. Deploy at each one, check the public page really
    shows it, and update the single owner issue (create it at the first milestone) with what
    to play and what to look for.
@@ -142,7 +155,8 @@ you saw in rendered frames, and which are your opinion. Never report a result yo
 
 ## Assets and privacy
 
-Use any open-source libraries you like. Geometry, textures, shaders and sound can be generated
+Use any open-source libraries you like. If the game needs animated characters, start from a
+CC0 rig and animation library instead of animating from scratch. Geometry, textures, shaders and sound can be generated
 in code or with the local tools above. Anything from a third party needs a licence that allows redistribution,
 recorded in `ASSETS.md` with its source. Commit no personal names, email addresses or machine
 paths.
