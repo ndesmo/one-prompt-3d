@@ -52,6 +52,7 @@ const treeGeo = new THREE.ConeGeometry(1, 1, 7); treeGeo.translate(0, 0.5, 0);
 const treeMat = lit(new THREE.MeshLambertMaterial({ color: 0x2c4a3a }));
 const rockGeo = new THREE.IcosahedronGeometry(1, 0);
 const rockMat = lit(new THREE.MeshLambertMaterial({ color: 0x6b6f78, flatShading: true }));
+const iceMat = lit(new THREE.MeshStandardMaterial({ color: 0x86c4e8, roughness: 0.16, metalness: 0, emissive: 0x0d3550, emissiveIntensity: 0.6, flatShading: true }));
 const M4 = new THREE.Matrix4(), QT = new THREE.Quaternion(), V3 = new THREE.Vector3(), S3 = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
 
 const snowMat = makeSnowMaterial();
@@ -69,10 +70,18 @@ const terrain = new Terrain(scene, snowMat, {
     if (forest.ok) forest.addChunk(b, trees, grp);
     else mk(trees, treeGeo, treeMat, (o) => M4.compose(V3.set(o.x, o.y - 0.3, o.z), QT.setFromAxisAngle(UP, o.rot), S3.set(o.h * 0.2, o.h, o.h * 0.2)));
     const rk = ['rock_a', 'rock_b', 'rock_c'].map((n) => models[n]);
-    if (rk.every(Boolean)) rk.forEach((m, vi) => { const arr = rocks.filter((o) => o.v % 3 === vi); if (!arr.length) return;
-      for (const part of m) { const im = new THREE.InstancedMesh(part.geo, part.mat, arr.length);
-        arr.forEach((o, i) => im.setMatrixAt(i, M4.compose(V3.set(o.x, o.y - o.r * 0.22, o.z), QT.setFromAxisAngle(UP, o.rot), S3.set(o.r * 1.15, o.r * 1.15, o.r * 1.15))));
-        im.castShadow = true; im.receiveShadow = true; im.computeBoundingSphere(); grp.add(im); } });
+    if (rk.every(Boolean)) rk.forEach((m, vi) => {
+      // on the glacier the same shapes are blue ice blocks, taller and glassier
+      for (const icy of [false, true]) {
+        const arr = rocks.filter((o) => o.v % 3 === vi && (o.z > 2380 && o.z < 4420) === icy);
+        if (!arr.length) continue;
+        for (const part of m) {
+          const im = new THREE.InstancedMesh(part.geo, icy ? (part.mat.name === 'Snow' ? part.mat : iceMat) : part.mat, arr.length);
+          arr.forEach((o, i) => im.setMatrixAt(i, M4.compose(V3.set(o.x, o.y - o.r * 0.22, o.z), QT.setFromAxisAngle(UP, o.rot), S3.set(o.r * 1.15, o.r * (icy ? 1.9 : 1.15), o.r * 1.15))));
+          im.castShadow = true; im.receiveShadow = true; im.computeBoundingSphere(); grp.add(im);
+        }
+      }
+    });
     else mk(rocks, rockGeo, rockMat, (o) => M4.compose(V3.set(o.x, o.y + o.r * 0.1, o.z), QT.setFromAxisAngle(UP, o.rot), S3.set(o.r, o.r, o.r)));
     return null;
   },

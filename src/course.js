@@ -245,7 +245,7 @@ export function obstacles(b) {
     if (kind < pTree) o = { type: 'tree', x, z, r: 0.42, h: 9 + s1 * 9, s: 0.8 + s1 * 0.6, rot: s2 * 6.283 };
     else if (kind > 1 - pRock) o = { type: 'rock', x, z, r: 0.9 + s1 * s1 * 2.4, h: 0, s: 1, rot: s2 * 6.283, v: (s3 * 4) | 0 };
     if (!o) continue;
-    if (o.type === 'rock') o.h = o.r * 1.1;
+    if (o.type === 'rock') o.h = o.r * (z > 2380 && z < 4420 ? 1.9 : 1.1);
     // keep the lantern line and the jumps clear
     if (inside || ad < w + 4) {
       if (Math.abs(d - lineD(z)) < 6.5 + o.r) continue;
