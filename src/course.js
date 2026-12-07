@@ -199,6 +199,27 @@ for (let z = 70, i = 0; z < 8960; z += 78, i++) {
   lanterns.push({ i, x, z, y: height(x, z), side });
 }
 
+// ---- the village: chalets along the lane and round the square, the brazier, the shrine ----
+export const SQUARE = { x: cx(9060), z: 9060 };
+export const BRAZIER = { x: SQUARE.x, z: 9064, y: height(SQUARE.x, 9064) };
+export const SHRINE = { x: lineX(4) + 5.5, z: 3, y: height(lineX(4) + 5.5, 3) };
+export const houses = [];
+{
+  const rnd = mulberry32(SEED ^ 0x7711);
+  const add = (x, z, fx, fz) => houses.push({ type: 'house', x, z, y: height(x, z), r: 5.2, h: 9, rot: Math.atan2(fx, fz), s: 0.92 + rnd() * 0.2, v: houses.length });
+  for (let z = 8660, i = 0; z <= 8975; z += 31, i++)
+    for (const side of [-1, 1]) {
+      if (rnd() < 0.18) continue;
+      const zz = z + (side > 0 ? 9 : 0) + rnd() * 4;
+      add(cx(zz) + side * (halfW(zz) + 9.5 + rnd() * 3), zz, -side, 0.25);
+    }
+  for (let k = 0; k < 9; k++) {
+    const a = -1.15 + (k / 8) * 2.3 + (rnd() - 0.5) * 0.08; // an arc round the far side of the square
+    const r = 36 + (k % 2) * 7;
+    add(SQUARE.x + Math.sin(a) * r, SQUARE.z + 6 + Math.cos(a) * r, -Math.sin(a), -Math.cos(a));
+  }
+}
+
 // ---- obstacles (trees and rocks), generated per bucket on demand, deterministic ----
 const obsCache = new Map();
 export function obstacles(b) {
@@ -234,12 +255,16 @@ export function obstacles(b) {
       }
       if (blocked) continue;
     }
+    let nearHouse = Math.hypot(x - SQUARE.x, z - SQUARE.z) < 34;
+    for (const hs of houses) if (Math.abs(hs.z - z) < 11 && Math.abs(hs.x - x) < 11) nearHouse = true;
+    if (nearHouse) continue;
     // no trees on cliffs
     const y = height(x, z);
     if (o.type === 'tree' && Math.abs(height(x + 2, z) - height(x - 2, z)) > 5.5) continue;
     o.y = y;
     list.push(o);
   }
+  for (const hs of houses) if (Math.floor(hs.z / BUCKET) === b) list.push(hs);
   obsCache.set(b, list);
   return list;
 }

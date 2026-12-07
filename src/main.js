@@ -9,6 +9,7 @@ import { Powder, Track, ContactShadow, LanternGlows, emitSpray } from './fx.js';
 import { GameAudio } from './audio.js';
 import * as HUD from './hud.js';
 import { RiderView } from './riderview.js';
+import { Village } from './village.js';
 import { loadAll } from './models.js';
 import { Forest } from './forest.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
@@ -45,7 +46,7 @@ addEventListener('resize', () => {
 });
 
 // ---------- terrain and objects ----------
-const models = await loadAll(['spruce_a', 'spruce_a_lod1', 'spruce_b', 'spruce_b_lod1', 'rock_a', 'rock_b', 'rock_c', 'lantern_post', 'shrine']);
+const models = await loadAll(['spruce_a', 'spruce_a_lod1', 'spruce_b', 'spruce_b_lod1', 'rock_a', 'rock_b', 'rock_c', 'lantern_post', 'shrine', 'chalet', 'brazier']);
 const forest = new Forest(scene, models, [{ hi: 'spruce_a', lo: 'spruce_a_lod1', height: 12 }, { hi: 'spruce_b', lo: 'spruce_b_lod1', height: 9 }]);
 const treeGeo = new THREE.ConeGeometry(1, 1, 7); treeGeo.translate(0, 0.5, 0);
 const treeMat = lit(new THREE.MeshLambertMaterial({ color: 0x2c4a3a }));
@@ -105,10 +106,14 @@ let lamps;
   C.lanterns.forEach((L, i) => lamps.setColorAt(i, LAMP_OFF));
 }
 
-// finish marker
+const village = new Village(scene, models);
+let endT = -1; // seconds since the fire was lit, -1 before
+
+// finish marker (removed: the village is the finish)
+/*
 const gate = new THREE.Mesh(new THREE.BoxGeometry(22, 0.6, 0.6), new THREE.MeshBasicMaterial({ color: 0xffb040 }));
 gate.position.set(C.cx(C.FINISH_Z), C.height(C.cx(C.FINISH_Z), C.FINISH_Z) + 6, C.FINISH_Z);
-scene.add(gate);
+scene.add(gate);*/
 
 // rider
 const riderView = await RiderView.load();
@@ -133,7 +138,7 @@ addEventListener('keydown', (e) => {
   if (k) { keys.add(k); e.preventDefault(); }
   if (!e.repeat && e.isTrusted !== false) audio.start();
   if (e.code === 'KeyM') audio.setMuted(!audio.muted);
-  if (e.code === 'Enter' || e.code === 'Space') { if (sim.mode === 'ready') start(sim); else if (sim.mode === 'done') restart(); }
+  if (e.code === 'Enter' || e.code === 'Space') { if (sim.mode === 'ready') start(sim); else if (sim.mode === 'done' && endT > 5.5) restart(); }
   if (e.code === 'KeyR' && sim.mode === 'run') restart(true);
 });
 addEventListener('keyup', (e) => { const k = KEYMAP[e.code]; if (k) keys.delete(k); });
@@ -149,7 +154,7 @@ function simOpts() {
   return o;
 }
 let sim = newSim(simOpts());
-function restart(keepOpts) { sim = newSim(keepOpts ? simOpts() : {}); camPos.set(0, 0, 0); camInit = false; lampsDirty(); glows.sync(sim.litMask); track.reset(); HUD.setScreen(sim.mode === 'ready' ? 'title' : ''); }
+function restart(keepOpts) { sim = newSim(keepOpts ? simOpts() : {}); camPos.set(0, 0, 0); camInit = false; lampsDirty(); glows.sync(sim.litMask); track.reset(); village.reset(); endT = -1; HUD.setScreen(sim.mode === 'ready' ? 'title' : ''); }
 function lampsDirty() { C.lanterns.forEach((L, i) => lamps.setColorAt(i, sim.litMask[i] ? LAMP_ON : LAMP_OFF)); lamps.instanceColor.needsUpdate = true; }
 
 // ---------- events from the simulation ----------
@@ -157,14 +162,14 @@ function drain() {
   for (const e of sim.events) {
     if (e.type === 'lantern') { lamps.setColorAt(e.i, LAMP_ON); lamps.instanceColor.needsUpdate = true; glows.light(e.i); audio.lantern(e.streak); }
     else if (e.type === 'pop') audio.burst(0.18, 2400, 0.16);
-    else if (e.type === 'finish') audio.finish();
+    else if (e.type === 'finish') audio.trick(true);
     else if (e.type === 'land') { audio.thump(Math.min(1, 0.25 + e.vn / 9)); powder.burst(sim.x, sim.y, sim.z, Math.min(90, 12 + e.vn * 9), 1.2 + e.vn * 0.25, sim.vx, sim.vz); }
     else if (e.type === 'trick') { HUD.toast(e.name, e.pts); audio.trick(e.pts > 500); }
     else if (e.type === 'wipe') { HUD.toast('Wipe-out', 0, 1); audio.thump(1, 1); audio.burst(0.4, 700, 0.6); powder.burst(sim.x, sim.y, sim.z, 110, 4.5, sim.vx, sim.vz); }
     else if (e.type === 'respawn') HUD.flash();
     else if (e.type === 'leg') HUD.legCard(e.leg);
     else if (e.type === 'go') { HUD.setScreen(''); HUD.legCard(0); }
-    else if (e.type === 'done') HUD.showEnd(sim);
+    else if (e.type === 'done') { endT = 0; village.ignite(); audio.finish(); audio.burst(0.5, 500, 1.6); }
   }
   sim.events.length = 0;
 }
@@ -173,6 +178,15 @@ function drain() {
 const camPos = new THREE.Vector3(), camLook = new THREE.Vector3();
 let camInit = false, camYaw = 0, shake = 0;
 function updateCamera(dt, rx, ry, rz) {
+  if (endT >= 0) { // the ending: a slow orbit of the square
+    const a = 2.5 + endT * 0.11, r = 13 + Math.min(endT, 14) * 0.9;
+    const tx = C.BRAZIER.x + Math.sin(a) * r, tz = C.BRAZIER.z + Math.cos(a) * r, ty = C.BRAZIER.y + 3.2 + Math.min(endT, 14) * 0.38;
+    const k = 1 - Math.exp(-dt * 1.6);
+    camPos.x += (tx - camPos.x) * k; camPos.y += (ty - camPos.y) * k; camPos.z += (tz - camPos.z) * k;
+    camera.position.copy(camPos);
+    camLook.lerp(V3.set(C.BRAZIER.x, C.BRAZIER.y + 2.2, C.BRAZIER.z), k); camera.lookAt(camLook);
+    return;
+  }
   const sp = Math.hypot(sim.vx, sim.vz);
   const tyaw = sp > 2 ? Math.atan2(sim.vx, sim.vz) : sim.yaw;
   let dy = tyaw - camYaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
@@ -180,7 +194,8 @@ function updateCamera(dt, rx, ry, rz) {
   camYaw += dy * (1 - Math.exp(-dt * 3.2));
   const CK = qn('camk', 1);
   const dist = (4.3 + sp * 0.055) * CK, up = (1.75 - sim.tuck * 0.35) * (0.5 + 0.5 * CK);
-  const co = qn('camo', 0);
+  const ready = sim.mode === 'ready';
+  const co = qn('camo', 0) + (ready ? 0.62 + 0.12 * Math.sin(performance.now() * 0.00025) : 0);
   const tx = rx - Math.sin(camYaw + co) * dist, tz = rz - Math.cos(camYaw + co) * dist;
   let ty = ry + up + 0.8;
   ty = Math.max(ty, C.height(tx, tz) + 1.3);
@@ -191,7 +206,7 @@ function updateCamera(dt, rx, ry, rz) {
   shake = Math.max(shake * Math.exp(-dt * 7), sim.impact * 0.25);
   camera.position.copy(camPos);
   camera.position.y += Math.sin(performance.now() * 0.05) * shake;
-  camLook.set(rx + Math.sin(camYaw + qn('camo', 0)) * 7 * CK, ry + 1.15, rz + Math.cos(camYaw + qn('camo', 0)) * 7 * CK);
+  camLook.set(rx + Math.sin(camYaw + co * 0.35) * 7 * CK, ry + 1.15, rz + Math.cos(camYaw + co * 0.35) * 7 * CK);
   camera.lookAt(camLook);
   camera.rotateZ(-sim.lean * 0.05 * Math.min(1, sp / 10));
   const fov = 60 + clamp(sp - 8, 0, 26) * 0.75;
@@ -229,7 +244,10 @@ function render(alpha, dt, now) {
   audio.update(dt, { speed: Math.hypot(sim.vx, sim.vy, sim.vz), ground: sim.ground, spray: sim.spray, live: sim.mode === 'run' || sim.mode === 'finish', title: sim.mode === 'ready', dawn: atmo.p });
 
   HUD.frame(sim, dt);
+  village.update(dt);
+  if (endT >= 0) { const was = endT; endT += dt; if (was < 5.5 && endT >= 5.5) HUD.showEnd(sim); }
 }
+let testFrame = 0;
 function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min(0.1, (now - last) / 1000); last = now;
@@ -241,6 +259,8 @@ function frame(now) {
     if (acc > DT) acc = 0;
   }
   drain();
+  // under test, draw only one frame in 30 so stepping is not held up by rendering
+  if (TEST && sim.mode === 'run' && (testFrame++ % 30)) return;
   render(TEST ? 1 : acc / DT, dt, now);
 }
 
@@ -254,6 +274,7 @@ window.__lr = {
       mode: sim.mode, x: sim.x, y: sim.y, z: sim.z, yaw: sim.yaw, speed: Math.hypot(sim.vx, sim.vy, sim.vz), vx: sim.vx, vz: sim.vz,
       ground: sim.ground, wipeT: sim.wipeT, clock: sim.clock, leg: sim.leg, score: sim.score, lit: sim.lit, wipes: sim.wipes,
       beatDawn: sim.beatDawn, finishClock: sim.finishClock, sunZ: C.sunZ(sim.clock), tick: sim.tick,
+      aheadX: C.lineX(sim.z + 14 + Math.hypot(sim.vx, sim.vz) * 0.8), // where the lantern line is, for the test bot
     };
   },
   lineX: (z) => C.lineX(z),

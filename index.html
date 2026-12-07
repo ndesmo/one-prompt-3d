@@ -54,6 +54,14 @@
   kbd { display: inline-block; min-width: 1.5em; padding: 3px 8px; margin: 0 2px; border: 1px solid rgba(255, 255, 255, .55); border-radius: 5px; font: 600 12px var(--sans); text-align: center; background: rgba(10, 18, 40, .55); }
   .go { margin-top: 38px; font-size: 14px; letter-spacing: .4em; text-transform: uppercase; color: var(--gold); animation: pulse 2.4s ease-in-out infinite; text-shadow: 0 0 14px rgba(255, 170, 90, .6); }
   @keyframes pulse { 50% { opacity: .45; } }
+  #title { align-items: flex-end; }
+  #title h1 { align-self: center; }
+  #title .rule { align-self: center; }
+  #title .sub, #title .keys, #title .go { margin-right: 7vw; margin-left: 0; text-align: left; width: min(46vw, 560px); }
+  #title .keys { grid-template-columns: max-content auto; }
+  #title .keys span:nth-child(odd) { text-align: left; }
+  #end { justify-content: flex-start; padding: 7vh 0 6vh; box-sizing: border-box; background: linear-gradient(180deg, rgba(6,11,28,.72) 0%, rgba(6,11,28,0) 34%, rgba(6,11,28,0) 58%, rgba(6,11,28,.82) 100%); }
+  #end #stats { margin-top: auto; }
   #end h1 { font-size: clamp(26px, 3.6vw, 48px); letter-spacing: .12em; margin: 0; max-width: 22em; line-height: 1.25; }
   #stats { display: grid; grid-template-columns: repeat(5, auto); gap: 6px 44px; margin-top: 8px; }
   #stats div { font-size: 11px; letter-spacing: .26em; text-transform: uppercase; opacity: .75; }

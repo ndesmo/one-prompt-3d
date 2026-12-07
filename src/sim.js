@@ -57,7 +57,11 @@ export function step(s, inp) {
 
   const finished = s.mode === 'finish';
   const ctrl = s.wipeT <= 0 && !finished;
-  const steer = ctrl ? inp.steer : 0;
+  let steer = ctrl ? inp.steer : 0;
+  if (finished) { // ride in to the brazier on your own
+    const want = Math.atan2(C.BRAZIER.x - 2.2 - s.x, Math.max(4, C.BRAZIER.z - 4 - s.z));
+    steer = clamp(wrap(s.yaw - want) * 3, -1, 1);
+  }
   const tuck = ctrl && inp.tuck && !inp.brake;
   const brake = finished || (ctrl && inp.brake);
   s.tuck += ((tuck ? 1 : 0) - s.tuck) * 0.08;
@@ -111,9 +115,9 @@ export function step(s, inp) {
 
     // friction, drag, braking
     const drag = 0.0036 - 0.0015 * s.tuck;
-    let dec = 0.04 * G * n.y + drag * vf * vf + s.brake * 10 + (wiping ? 7 : 0);
+    let dec = 0.04 * G * n.y + drag * vf * vf + (finished ? clamp((vf * vf) / (2 * Math.max(0.5, C.BRAZIER.z - 7 - s.z)), 1.5, 18) : s.brake * 10) + (wiping ? 7 : 0);
     vf = vf > 0 ? Math.max(0, vf - dec * dt) : Math.min(0, vf + dec * dt);
-    if (ctrl && !brake && vf < 4.5) vf += 3.2 * dt; // a skate push so nobody stalls
+    if ((ctrl && !brake && vf < 4.5) || (finished && vf < 7 && s.z < C.BRAZIER.z - 12)) vf += 5 * dt; // a skate push so nobody stalls
 
     s.vx = fx * vf + sx * vs + n.x * vn; s.vy = fy * vf + sy * vs + n.y * vn; s.vz = fz * vf + sz * vs + n.z * vn;
 
@@ -212,7 +216,7 @@ export function step(s, inp) {
     s.mode = 'finish'; s.finishClock = s.clock; s.beatDawn = C.sunZ(s.clock) < C.FINISH_Z;
     s.events.push({ type: 'finish', beatDawn: s.beatDawn });
   }
-  if (finished && sp < 0.4 && s.ground) { s.mode = 'done'; s.vx = s.vy = s.vz = 0; s.events.push({ type: 'done' }); }
+  if (finished && (sp < 0.4 || s.z > C.BRAZIER.z - 5) && s.ground && s.z > C.FINISH_Z + 20) { s.mode = 'done'; s.vx = s.vy = s.vz = 0; s.events.push({ type: 'done' }); }
   if (finished && s.z > C.END_Z - 6) { s.vx *= 0.9; s.vz *= 0.9; }
 }
 
