@@ -36,5 +36,19 @@
       "$defaults",
       "This repository is the agent's own project and was set up for it to work in unattended. Committing and pushing to its main branch is the intended way of working, and each push triggers the repository's own GitHub Pages deploy workflow."
     ]
+  },
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Bash|Write|Edit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/commit-reminder.mjs\"",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
   }
 }
