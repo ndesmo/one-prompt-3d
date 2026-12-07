@@ -29,14 +29,14 @@ SNOW = (0.86, 0.90, 0.97)
 SNOW_SHADE = (0.52, 0.62, 0.80)
 BARK = (0.060, 0.040, 0.030)
 BARK_DARK = (0.028, 0.020, 0.017)
+CORE = (0.004, 0.011, 0.012)
+GROUND_CLEAR = 0.80      # boughs never hang lower than this
 
 SPECS = {
     "spruce_a": dict(seed=11, height=12.0, radius=2.05, first=1.9, whorls=21,
-                     per_whorl=(5, 6), power=0.74, trunk_r=0.24, skirt_r=1.35,
-                     lod1_tiers=11, lod1_n=7),
-    "spruce_b": dict(seed=23, height=9.0, radius=2.75, first=1.45, whorls=17,
-                     per_whorl=(6, 7), power=0.66, trunk_r=0.27, skirt_r=1.6,
-                     lod1_tiers=10, lod1_n=8),
+                     per_whorl=(5, 6), power=0.74, trunk_r=0.24, skirt_r=1.35),
+    "spruce_b": dict(seed=23, height=9.0, radius=2.75, first=2.05, whorls=18,
+                     per_whorl=(6, 7), power=0.66, trunk_r=0.27, skirt_r=1.6),
 }
 
 
@@ -63,95 +63,104 @@ def whorl_heights(spec):
 
 
 def bough(b, rng, h, az, length, half_w, droop, snow_amount, detail=True):
-    """One drooping bough: a forked, ridge-folded needle sheet plus a snow pad."""
+    """One drooping bough: a steep, forked tent of needles with a snow pad
+    lying along its ridge (16 triangles)."""
     ca, sa = math.cos(az), math.sin(az)
     radial = Vector((ca, sa, 0.0))
     side = Vector((-sa, ca, 0.0))
     up = Vector((0, 0, 1))
-    rise = rng.uniform(0.02, 0.16)
-    tip_lift = rng.uniform(0.0, 0.10)
+    rise = rng.uniform(0.04, 0.20)
+    tent = rng.uniform(0.62, 0.95)          # how steeply the sides hang
 
     def spine(t):
-        z = length * (rise * t - droop * t * t + tip_lift * max(0.0, t - 0.75) * 2.0)
-        return radial * (length * t) + up * max(0.38, h + z)
+        z = length * (rise * t - droop * t * t)
+        return radial * (length * t) + up * max(GROUND_CLEAR, h + z, 0.62 * h)
 
-    def nrm(p, lift):
+    def surf(t, s, lift=0.0):
+        p = spine(t) + side * s - up * (abs(s) * tent) + up * lift
+        p.z = max(GROUND_CLEAR - 0.12, p.z)
+        return p
+
+    def out(p, lift):
         d = Vector((p.x, p.y, 0.0))
         d = d.normalized() if d.length > 1e-4 else radial
         return (d * (1.0 - lift) + up * lift).normalized()
 
-    tint = rng.uniform(-0.25, 0.25)
+    tint = 1.0 + rng.uniform(-0.28, 0.28)
 
     def ncol(t, edge):
-        c = mix(NEEDLE_DARK, NEEDLE_MID, min(1.0, t * 1.6))
-        c = mix(c, NEEDLE_TIP, max(0.0, (t - 0.45) * 0.9 + edge * 0.35))
-        return tuple(max(0.0, ch * (1.0 + tint)) for ch in c)
+        c = mix(NEEDLE_DARK, NEEDLE_MID, min(1.0, t * 1.5))
+        c = mix(c, NEEDLE_TIP, min(1.0, max(0.0, (t - 0.5) * 0.8 + edge * 0.55)))
+        return tuple(ch * tint for ch in c)
 
-    # --- needle sheet -----------------------------------------------------
-    ts = [0.10, 0.46, 0.80]
-    ws = [0.22, 1.0, 0.70]
-    sp, le, ri = [], [], []
-    for t, w in zip(ts, ws):
-        p = spine(t)
-        sp.append(b.v(p, ncol(t, 0.0), nrm(p, 0.75)))
-        for sgn, store in ((1.0, le), (-1.0, ri)):
-            hw = half_w * w * rng.uniform(0.78, 1.25)
-            tt = t + rng.uniform(-0.05, 0.10) * (1.0 if w > 0.3 else 0.0)
-            q = spine(tt) + side * (sgn * hw) - up * (hw * rng.uniform(0.35, 0.65))
-            store.append(b.v(q, ncol(tt, 1.0), nrm(q, 0.35)))
-    ptip = spine(1.0 + rng.uniform(-0.04, 0.08))
-    tip = b.v(ptip, ncol(1.0, 1.0), nrm(ptip, 0.45))
-    # root segment
-    b.f((sp[0], le[0], le[1], sp[1]), up=up)
-    b.f((sp[0], sp[1], ri[1], ri[0]), up=up)
+    NW = 0.45
+    hw1 = [half_w * rng.uniform(0.80, 1.25) for _ in range(2)]
+    hw2 = [half_w * rng.uniform(0.50, 0.85) for _ in range(2)]
+    root = b.v(spine(0.05), ncol(0.0, 0.0), out(spine(0.05), 0.6), NW)
+    sp1 = b.v(spine(0.43), ncol(0.43, 0.0), out(spine(0.43), 0.7), NW)
+    sp2 = b.v(spine(0.78), ncol(0.78, 0.0), out(spine(0.78), 0.7), NW)
+    ptip = spine(1.0 + rng.uniform(-0.03, 0.10)) - up * (length * rng.uniform(0.02, 0.10))
+    ptip.z = max(GROUND_CLEAR - 0.12, ptip.z)
+    tip = b.v(ptip, ncol(1.0, 1.0), out(ptip, 0.3), NW)
+    e1, e2, nt = [], [], []
+    for k, sgn in enumerate((1.0, -1.0)):
+        t1 = 0.40 + rng.uniform(-0.04, 0.12)
+        t2 = 0.80 + rng.uniform(-0.05, 0.10)
+        q = surf(t1, sgn * hw1[k])
+        e1.append(b.v(q, ncol(t1, 1.0), out(q, 0.15), NW))
+        q = surf(t2, sgn * hw2[k])
+        e2.append(b.v(q, ncol(t2, 1.0), out(q, 0.15), NW))
+        if detail:
+            tn = rng.uniform(0.58, 0.68)
+            q = surf(tn, sgn * half_w * rng.uniform(0.25, 0.40))
+            nt.append(b.v(q, ncol(tn, 0.1), out(q, 0.4), NW))
+    b.f((root, e1[0], sp1), up=up)
+    b.f((root, sp1, e1[1]), up=up)
     if detail:
-        # notches make the outline forked instead of a plain kite
-        nl, nr = [], []
-        for sgn, store in ((1.0, nl), (-1.0, nr)):
-            tt = rng.uniform(0.60, 0.70)
-            hw = half_w * rng.uniform(0.28, 0.45)
-            q = spine(tt) + side * (sgn * hw) - up * (hw * 0.35)
-            store.append(b.v(q, ncol(tt, 0.2), nrm(q, 0.5)))
-        b.f((sp[1], le[1], nl[0]), up=up)
-        b.f((sp[1], nl[0], sp[2]), up=up)
-        b.f((nl[0], le[2], sp[2]), up=up)
-        b.f((sp[1], nr[0], ri[1]), up=up)
-        b.f((sp[1], sp[2], nr[0]), up=up)
-        b.f((nr[0], sp[2], ri[2]), up=up)
+        # the notch between the two side tips forks the outline
+        for k in range(2):
+            b.f((sp1, e1[k], nt[k]), up=up)
+            b.f((sp1, nt[k], sp2), up=up)
+            b.f((nt[k], e2[k], sp2), up=up)
     else:
-        b.f((sp[1], le[1], le[2], sp[2]), up=up)
-        b.f((sp[1], sp[2], ri[2], ri[1]), up=up)
-    b.f((sp[2], le[2], tip), up=up)
-    b.f((sp[2], tip, ri[2]), up=up)
+        for k in range(2):
+            b.f((sp1, e1[k], e2[k], sp2), up=up)
+    b.f((sp2, e2[0], tip), up=up)
+    b.f((sp2, tip, e2[1]), up=up)
 
-    # --- snow pad ---------------------------------------------------------
+    # --- snow pad along the ridge ------------------------------------------
     if snow_amount <= 0.0:
         return
-    thick = (0.12 + 0.16 * snow_amount) * min(1.0, 0.40 + length * 0.45)
-    pw = half_w * (0.46 + 0.26 * snow_amount)
-    t0 = rng.uniform(0.10, 0.22)
-    t1 = rng.uniform(0.46, 0.60)
-    t2 = min(0.97, t1 + rng.uniform(0.26, 0.40))
-
-    def pad_pt(t, s, lift):
-        w = abs(s)
-        return spine(t) + side * s - up * (w * 0.42) + up * lift
-
-    sc = mix(SNOW, SNOW_SHADE, rng.uniform(0.0, 0.25))
-    edge_c = mix(sc, SNOW_SHADE, 0.55)
-    a0 = b.v(pad_pt(t0, 0.0, thick * 0.6), sc, up)
-    a1 = b.v(pad_pt(t1, 0.0, thick), sc, up)
-    a2 = b.v(pad_pt(t2, 0.0, thick * 0.35), edge_c, nrm(spine(t2), 0.7))
-    wl = pw * rng.uniform(0.8, 1.2)
-    wr = pw * rng.uniform(0.8, 1.2)
-    l0 = b.v(pad_pt(t0 + 0.04, wl * 0.45, 0.035), edge_c, (side * 0.6 + up * 0.8))
-    r0 = b.v(pad_pt(t0 + 0.04, -wr * 0.45, 0.035), edge_c, (-side * 0.6 + up * 0.8))
-    l1 = b.v(pad_pt(t1 + rng.uniform(-0.05, 0.08), wl, 0.035), edge_c, (side * 0.7 + up * 0.7))
-    r1 = b.v(pad_pt(t1 + rng.uniform(-0.05, 0.08), -wr, 0.035), edge_c, (-side * 0.7 + up * 0.7))
-    b.f((a0, l0, l1, a1), up=up)
-    b.f((a0, a1, r1, r0), up=up)
-    b.f((a1, l1, a2), up=up)
-    b.f((a1, a2, r1), up=up)
+    thick = (0.10 + 0.17 * snow_amount) * min(1.0, 0.35 + length * 0.42)
+    cover = 0.48 + 0.30 * snow_amount
+    sc = mix(SNOW, SNOW_SHADE, rng.uniform(0.0, 0.22))
+    ec = mix(sc, SNOW_SHADE, 0.75)
+    SW = 0.35
+    ta = rng.uniform(0.10, 0.20)
+    tb = rng.uniform(0.44, 0.56)
+    tc = min(0.99, tb + rng.uniform(0.34, 0.46))
+    a0 = b.v(surf(ta, 0.0, thick * 0.55), sc, up, SW)
+    a1 = b.v(surf(tb, 0.0, thick), sc, up, SW)
+    a2 = b.v(surf(tc, 0.0, thick * 0.30), ec, up, SW)
+    pl, pr = [], []
+    for k, (sgn, store) in enumerate(((1.0, pl), (-1.0, pr))):
+        w1 = hw1[k] * cover * rng.uniform(0.85, 1.1)
+        w2 = hw2[k] * cover * rng.uniform(0.75, 1.1)
+        store.append(b.v(surf(0.40 + rng.uniform(-0.05, 0.06), sgn * w1, 0.045), ec, up, SW))
+        if detail:
+            store.append(b.v(surf(0.76 + rng.uniform(-0.05, 0.06), sgn * w2, 0.045), ec, up, SW))
+    if detail:
+        b.f((a0, pl[0], a1), up=up)
+        b.f((a0, a1, pr[0]), up=up)
+        b.f((a1, pl[0], pl[1]), up=up)
+        b.f((a1, pl[1], a2), up=up)
+        b.f((a1, a2, pr[1]), up=up)
+        b.f((a1, pr[1], pr[0]), up=up)
+    else:
+        b.f((a0, pl[0], a1), up=up)
+        b.f((a0, a1, pr[0]), up=up)
+        b.f((a1, pl[0], a2), up=up)
+        b.f((a1, a2, pr[0]), up=up)
 
 
 def trunk_and_skirt(b, rng, spec, sides, lod):
@@ -215,8 +224,9 @@ def core(b, rng, spec, sides, levels):
         ring = []
         for i in range(sides):
             a = 2 * math.pi * (i + 0.5 * (k % 2)) / sides
-            rr = max(0.09, profile(spec, z) * 0.40 * rng.uniform(0.8, 1.15))
-            c = mix(NEEDLE_DARK, NEEDLE_MID, rng.uniform(0.0, 0.35))
+            star = 1.0 if (i + k) % 2 else 0.55
+            rr = max(0.09, profile(spec, z) * 0.52 * star * rng.uniform(0.8, 1.15))
+            c = mix(CORE, NEEDLE_DARK, rng.uniform(0.0, 0.6))
             ring.append(b.v((math.cos(a) * rr, math.sin(a) * rr, z - rr * 0.35), c,
                             (math.cos(a) * 0.8, math.sin(a) * 0.8, 0.6)))
         rings.append(ring)
@@ -253,11 +263,12 @@ def build_lod0(name, spec, mat):
     rng = random.Random(spec["seed"])
     b = pc.Builder()
     trunk_and_skirt(b, rng, spec, 7, lod=False)
-    core(b, rng, spec, 6, 5)
+    core(b, rng, spec, 8, 7)
     leader(b, rng, spec)
     hs = whorl_heights(spec)
     az0 = rng.uniform(0, 6.28)
     n_wh = len(hs)
+    plan = []
     for wi, h in enumerate(hs):
         u = wi / (n_wh - 1)
         lo, hi = spec["per_whorl"]
@@ -277,69 +288,77 @@ def build_lod0(name, spec, mat):
             snow = rng.uniform(0.35, 1.0) if rng.random() < 0.90 else 0.0
             hh = h + rng.uniform(-0.14, 0.14)
             bough(b, rng, hh, az, length, half_w, droop, snow, detail=(u < 0.86))
+            plan.append((hh, az, length, half_w, droop, snow))
+        # short filler boughs between whorls keep the trunk line covered
+        if wi < n_wh - 1 and u < 0.7:
+            for k in range(1):
+                az = rng.uniform(0, 6.28)
+                length = R * rng.uniform(0.42, 0.62)
+                hh = h + (hs[wi + 1] - h) * rng.uniform(0.35, 0.65)
+                bough(b, rng, hh, az, length, length * 0.42 + 0.05,
+                      (0.5 - 0.3 * u), rng.uniform(0.3, 0.8), detail=False)
     ob = b.build(name, [mat])
     pc.triangulate(ob)
-    return ob
+    return ob, plan
 
 
-def build_lod1(name, spec, mat):
-    """Jagged snow-topped skirts that follow the same crown profile."""
+def build_lod1(name, spec, mat, plan):
+    """The same boughs as LOD0 (same positions, lengths and droop), each cut
+    down to one drooping needle triangle with one snow triangle lying on it."""
     rng = random.Random(spec["seed"] + 1000)
     b = pc.Builder()
     up = Vector((0, 0, 1))
     trunk_and_skirt(b, rng, spec, 5, lod=True)
     H = spec["height"]
-    tiers = spec["lod1_tiers"]
     first = spec["first"]
-    az0 = rng.uniform(0, 6.28)
-    for ti in range(tiers):
-        u = ti / (tiers - 1)
-        h = first + 0.15 + (H - 1.0 - first) * (1.0 - (1.0 - u) ** 1.2)
-        nxt = first + 0.15 + (H - 1.0 - first) * (1.0 - (1.0 - min(1.0, (ti + 1) / (tiers - 1))) ** 1.2)
-        gap = max(0.5, nxt - h)
-        n = spec["lod1_n"] if u < 0.72 else max(4, spec["lod1_n"] - 3)
-        R = profile(spec, h)
-        az0 += rng.uniform(0.3, 0.7)
-        droop = 0.52 - 0.30 * u
-        apex_z = h + gap * 1.25 if ti < tiers - 1 else H
-        apex = b.v((0, 0, apex_z), SNOW if ti == tiers - 1 else mix(SNOW, SNOW_SHADE, 0.3), up)
-        mids, tips = [], []
-        for k in range(n):
-            a = az0 + 2 * math.pi * (k + rng.uniform(-0.2, 0.2)) / n
-            L = max(0.3, R * rng.uniform(0.82, 1.14))
-            if k % 2:
-                L *= rng.uniform(0.62, 0.8)      # star points: long, short, long
-            rm = L * rng.uniform(0.42, 0.56)
-            zm = h + L * (0.08 - droop * 0.36)
-            zt = h - L * droop * rng.uniform(0.75, 1.15)
-            ca, sa = math.cos(a), math.sin(a)
-            mids.append(b.v((ca * rm, sa * rm, zm), mix(SNOW, SNOW_SHADE, rng.uniform(0.15, 0.6)),
-                            (ca * 0.5, sa * 0.5, 0.85)))
-            tips.append((ca, sa, L, zt, rm, zm))
-        for k in range(n):
-            j = (k + 1) % n
-            b.f((apex, mids[k], mids[j]), up=up)
-        # green fringe: its own vertices so the snow edge stays crisp
-        for k in range(n):
-            j = (k + 1) % n
-            ca, sa, L, zt, rm, zm = tips[k]
-            cj, sj, Lj, ztj, rmj, zmj = tips[j]
-            tint = rng.uniform(0.8, 1.25)
-            cin = tuple(c * tint for c in NEEDLE_MID)
-            ctip = tuple(c * tint for c in NEEDLE_TIP)
-            g0 = b.v((ca * rm, sa * rm, zm - 0.02), cin, (ca * 0.7, sa * 0.7, 0.7))
-            g1 = b.v((cj * rmj, sj * rmj, zmj - 0.02), cin, (cj * 0.7, sj * 0.7, 0.7))
-            t0 = b.v((ca * L, sa * L, zt), ctip, (ca * 0.85, sa * 0.85, 0.5))
-            # the valley between two tips is pulled in and down
-            am = math.atan2(sa + sj, ca + cj)
-            Lv = min(L, Lj) * rng.uniform(0.55, 0.7)
-            v0 = b.v((math.cos(am) * Lv, math.sin(am) * Lv, min(zt, ztj) - 0.1 * Lv),
-                     tuple(c * tint for c in NEEDLE_DARK), (math.cos(am), math.sin(am), 0.2))
-            b.f((g0, t0, v0), up=up)
-            b.f((g0, v0, g1), up=up)
-            # share the next tip by re-creating it (keeps code simple, costs no triangles)
-            t1 = b.v((cj * Lj, sj * Lj, ztj), ctip, (cj * 0.85, sj * 0.85, 0.5))
-            b.f((g1, v0, t1), up=up)
+    # inner cone so the crown stays opaque
+    ring = []
+    for i in range(5):
+        a = 2 * math.pi * i / 5
+        rr = profile(spec, first) * 0.40
+        ring.append(b.v((math.cos(a) * rr, math.sin(a) * rr, first + 0.2), CORE,
+                        (math.cos(a), math.sin(a), 0.3)))
+    tip = b.v((0, 0, H), SNOW, up)
+    for i in range(5):
+        b.f((ring[i], ring[(i + 1) % 5], tip))
+    budget = (320 - b.tris()) // 2
+    boughs = sorted(plan, key=lambda q: -q[2])[:budget]
+    for (h, az, length, half_w, droop, snow) in boughs:
+        ca, sa = math.cos(az), math.sin(az)
+        radial = Vector((ca, sa, 0.0))
+        side = Vector((-sa, ca, 0.0))
+        hw = half_w * 1.25
+
+        def spine(t):
+            z = length * (0.12 * t - droop * t * t)
+            return radial * (length * t) + up * max(GROUND_CLEAR, h + z, 0.62 * h)
+
+        tint = 1.0 + rng.uniform(-0.25, 0.25)
+        green = tuple(c * tint for c in NEEDLE_MID)
+        gtip = tuple(c * tint for c in NEEDLE_TIP)
+        sag = 0.55
+        m = rng.choice((1.0, -1.0))
+        ta, tb = 1.04, rng.uniform(0.78, 0.92)
+
+        def fan(t, s, lift=0.0):
+            p = spine(t) + side * (s * m) - up * (abs(s) * sag) + up * lift
+            p.z = max(GROUND_CLEAR - 0.12, p.z)
+            return p
+
+        # needles: one drooping triangle with two unequal tips
+        g0 = b.v(fan(0.05, 0.0), NEEDLE_DARK, radial * 0.5 + up * 0.8, 0.6)
+        g1 = b.v(fan(ta, hw * 0.75), gtip, radial * 0.7 + side * m * 0.4 + up * 0.5, 0.6)
+        g2 = b.v(fan(tb, -hw * 0.95), green, radial * 0.7 - side * m * 0.4 + up * 0.5, 0.6)
+        b.f((g0, g1, g2), up=up)
+        if snow > 0.0:
+            # snow: a smaller triangle lying just above it
+            k = 0.70 + 0.20 * snow
+            sc = mix(SNOW, SNOW_SHADE, rng.uniform(0.0, 0.3))
+            lift = 0.10 + 0.10 * snow
+            s0 = b.v(fan(0.08, 0.0, lift + 0.08), sc, up, 0.7)
+            s1 = b.v(fan(ta * k, hw * 0.75 * k, lift), sc, up, 0.7)
+            s2 = b.v(fan(tb * k, -hw * 0.95 * k, lift), mix(sc, SNOW_SHADE, 0.6), up, 0.7)
+            b.f((s0, s1, s2), up=up)
     ob = b.build(name, [mat])
     pc.triangulate(ob)
     return ob
@@ -352,8 +371,8 @@ def main():
     out = []
     objs = []
     for name, spec in SPECS.items():
-        o0 = build_lod0(name, spec, mat)
-        o1 = build_lod1(name + "_lod1", spec, mat)
+        o0, plan = build_lod0(name, spec, mat)
+        o1 = build_lod1(name + "_lod1", spec, mat, plan)
         objs += [o0, o1]
         out.append(pc.export_glb(REPO, o0))
         out.append(pc.export_glb(REPO, o1))

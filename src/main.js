@@ -5,6 +5,11 @@ import { Terrain, buildBackdrop } from './terrain.js';
 import { clamp, lerp, smooth, fbm } from './noise.js';
 import { Atmosphere, lit, U } from './atmo.js';
 import { makeSnowMaterial, snowMask } from './snow.js';
+import { Powder, Track, ContactShadow, LanternGlows, emitSpray } from './fx.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 
 const Q = new URLSearchParams(location.search);
 const qn = (k, d) => (Q.has(k) ? parseFloat(Q.get(k)) : d);
@@ -21,8 +26,16 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 const camera = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 0.3, 30000);
 const atmo = new Atmosphere(scene, renderer);
+const rt = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 });
+const composer = new EffectComposer(renderer, rt);
+composer.addPass(new RenderPass(scene, camera));
+const bloom = new UnrealBloomPass(new THREE.Vector2(innerWidth / 2, innerHeight / 2), 0.22, 0.6, 1.5);
+composer.addPass(bloom);
+composer.addPass(new OutputPass());
+composer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
+composer.setSize(innerWidth, innerHeight);
 addEventListener('resize', () => {
-  renderer.setSize(innerWidth, innerHeight);
+  renderer.setSize(innerWidth, innerHeight); composer.setSize(innerWidth, innerHeight);
   camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
 });
 
@@ -81,8 +94,11 @@ const head = new THREE.Mesh(new THREE.SphereGeometry(0.17, 12, 8), lit(new THREE
 head.position.y = 1.72; lean.add(head);
 const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.22, 0.16), new THREE.MeshBasicMaterial({ color: 0xffb040 }));
 lamp.position.set(0, 1.1, -0.34); lean.add(lamp);
-const glow = new THREE.PointLight(0xff9a3c, 30, 22, 1.6); glow.position.copy(lamp.position); lean.add(glow);
+const glow = new THREE.PointLight(0xff9a3c, 16, 24, 1.7); glow.position.copy(lamp.position); lean.add(glow);
 scene.add(rider);
+
+const powder = new Powder(scene), track = new Track(scene), cshadow = new ContactShadow(scene), glows = new LanternGlows(scene, C.lanterns);
+const ambCol = new THREE.Color();
 
 // ---------- input ----------
 const keys = new Set();
@@ -111,7 +127,7 @@ function simOpts() {
   return o;
 }
 let sim = newSim(simOpts());
-function restart(keepOpts) { sim = newSim(keepOpts ? simOpts() : {}); camPos.set(0, 0, 0); camInit = false; lampsDirty(); hud.card.style.display = 'none'; }
+function restart(keepOpts) { sim = newSim(keepOpts ? simOpts() : {}); camPos.set(0, 0, 0); camInit = false; lampsDirty(); glows.sync(sim.litMask); track.reset(); hud.card.style.display = 'none'; }
 function lampsDirty() { C.lanterns.forEach((L, i) => lamps.setColorAt(i, sim.litMask[i] ? LAMP_ON : LAMP_OFF)); lamps.instanceColor.needsUpdate = true; }
 
 // ---------- HUD (grey-box) ----------
@@ -122,9 +138,10 @@ function toast(txt, t = 1.6) { hud.toast.textContent = txt; hud.toast.style.opac
 const fmt = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
 function drain() {
   for (const e of sim.events) {
-    if (e.type === 'lantern') { lamps.setColorAt(e.i, LAMP_ON); lamps.instanceColor.needsUpdate = true; }
+    if (e.type === 'lantern') { lamps.setColorAt(e.i, LAMP_ON); lamps.instanceColor.needsUpdate = true; glows.light(e.i); }
+    else if (e.type === 'land') powder.burst(sim.x, sim.y, sim.z, Math.min(90, 12 + e.vn * 9), 1.2 + e.vn * 0.25, sim.vx, sim.vz);
     else if (e.type === 'trick') toast(`${e.name}  +${e.pts}`);
-    else if (e.type === 'wipe') toast('Wipe-out', 1);
+    else if (e.type === 'wipe') { toast('Wipe-out', 1); powder.burst(sim.x, sim.y, sim.z, 110, 4.5, sim.vx, sim.vz); }
     else if (e.type === 'leg') toast(`${C.LEGS[e.leg].name} - ${C.LEGS[e.leg].line}`, 3);
     else if (e.type === 'go') toast(`${C.LEGS[0].name} - ${C.LEGS[0].line}`, 3);
     else if (e.type === 'done') {
@@ -185,7 +202,11 @@ function render(alpha, dt, now) {
   glow.getWorldPosition(U.uLanternPos.value);
   atmo.update(Q.has('tod') ? qn('tod', 0) : sim.clock, now / 1000, camera, rider.position);
   terrain.update(sim.z, 1);
-  renderer.render(scene, camera);
+  emitSpray(powder, sim, rx, ry, rz, fwd, side, dt);
+  ambCol.copy(atmo.hemi.color).multiplyScalar(atmo.hemi.intensity * 0.3);
+  powder.update(dt, ambCol, renderer.domElement.height, camera.fov);
+  track.update(sim, yaw); cshadow.update(rx, ry, rz, yaw); glows.update(dt);
+  composer.render();
 
   const sp = Math.hypot(sim.vx, sim.vy, sim.vz);
   hud.speed.textContent = Math.round(sp * 3.6);

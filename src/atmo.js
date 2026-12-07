@@ -76,7 +76,7 @@ void main(){
   vec3 col = mix(uZen, uHor, t);
   // dawn glow: a band round the horizon, strongest toward the sun's azimuth
   vec2 sa = normalize(uSunDir.xz);
-  float az = dot(normalize(d.xz + 1e-5), sa) * 0.5 + 0.5;
+  float az = clamp(dot(normalize(d.xz + 1e-5), sa) * 0.5 + 0.5, 0.0, 1.0);
   float band = exp(-abs(y - 0.02) * 9.0);
   col = mix(col, uGlow, band * uGlowA * (0.25 + 0.75 * az * az * az));
   col += uGlow * 0.35 * uGlowA * pow(az, 12.0) * exp(-abs(y) * 4.0);
@@ -104,7 +104,7 @@ void main(){
   col += uSunDisc * (smoothstep(0.03, 0.02, sd) * 6.0 + 0.9 * exp(-sd * 9.0) + 0.25 * exp(-sd * 2.5)) * uSunUp;
   // below the horizon fades to fog colour
   col = mix(col, uHor * 0.8, smoothstep(0.0, -0.12, y));
-  gl_FragColor = vec4(col, 1.0);
+  gl_FragColor = vec4(max(col, vec3(0.0)), 1.0);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }`;

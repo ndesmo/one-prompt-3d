@@ -77,6 +77,13 @@ export function step(s, inp) {
     let tr = 2.5 / (1 + (sp / 27) * (sp / 27));
     if (sp < 4) tr *= 0.45 + 0.55 * (sp / 4);
     tr *= 1 - 0.5 * s.tuck;
+    // turning up the hill fades out, so holding a turn ends in a traverse, not a loop
+    const gl = Math.hypot(n.x, n.z);
+    if (gl > 0.04) {
+      const c = (Math.sin(s.yaw) * n.x + Math.cos(s.yaw) * n.z) / gl;
+      const dc = -(Math.cos(s.yaw) * n.x - Math.sin(s.yaw) * n.z) * s.lean;
+      if (dc < 0 && c < 0.15) tr *= clamp((c + 0.5) / 0.65, 0, 1);
+    }
     s.yaw -= s.lean * tr * dt;
 
     // board forward f and side sd in the ground plane

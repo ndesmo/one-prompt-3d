@@ -262,11 +262,13 @@ class Builder:
         self.uvs = {}       # (face index, corner) -> (u, v)
         self.normals = {}   # vertex index -> Vector (optional custom normal)
 
-    def v(self, co, col=(1, 1, 1), normal=None):
+    def v(self, co, col=(1, 1, 1), normal=None, nw=1.0):
+        """Add a vertex. `normal` is an optional shading direction that is
+        blended over the geometric vertex normal with weight `nw`."""
         self.verts.append(Vector(co))
         self.cols.append((col[0], col[1], col[2], 1.0))
         if normal is not None:
-            self.normals[len(self.verts) - 1] = Vector(normal)
+            self.normals[len(self.verts) - 1] = (Vector(normal), nw)
         return len(self.verts) - 1
 
     def f(self, idx, mat=0, up=None, uv=None):
@@ -329,9 +331,12 @@ class Builder:
         if self.normals:
             me.update()
             nrm = [tuple(v.normal) for v in me.vertices]
-            for i, n in self.normals.items():
+            for i, (n, w) in self.normals.items():
                 if n.length > 1e-6:
-                    nrm[i] = tuple(n.normalized())
+                    g = me.vertices[i].normal
+                    m = g * (1.0 - w) + n.normalized() * w
+                    if m.length > 1e-6:
+                        nrm[i] = tuple(m.normalized())
             me.normals_split_custom_set_from_vertices(nrm)
         me.update()
         return new_object(name, me)
