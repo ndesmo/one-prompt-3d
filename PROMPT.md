@@ -61,6 +61,24 @@ issue saying exactly what is needed and carry on with other work.
   by git; the browser tools cannot write elsewhere.
 - **Licence.** The code is Apache-2.0 (`LICENSE`).
 
+## Tools on this machine
+
+These are installed locally and you may use them. Neither is needed; code-generated assets are
+still fine. Check that each works before you plan around it.
+
+- **Blender** (5.x, in the usual `Program Files/Blender Foundation` place, or `blender` on
+  PATH). Run it windowless with `--background --factory-startup --python <script>` to build
+  meshes, rigs and animations from a committed Python script and export them as GLB. Keep the
+  script in the repository so every model can be rebuilt, and keep triangle counts sensible
+  for a browser.
+- **FLUX.1 [schnell]** through a local ComfyUI (data folder `~/Documents/ComfyUI2`, app under
+  the user's local `Programs/ComfyUI`; start its `main.py` with ComfyUI's own Python, bound to
+  localhost, and post a workflow to its HTTP API). Good for textures, skies, decals and concept
+  images to aim your art at. Use only the schnell model, which is Apache-2.0; do not use
+  FLUX.1 [dev], whose licence is non-commercial. Never name another work, artist or studio in
+  a prompt. Record anything generated that you commit in `ASSETS.md` with the model and prompt.
+  Run one generation at a time.
+
 ## How to work
 
 1. Write `DESIGN.md` first: the five concepts and why you chose one, what the player does
@@ -109,8 +127,8 @@ you saw in rendered frames, and which are your opinion. Never report a result yo
 
 ## Assets and privacy
 
-Use any open-source libraries you like. Prefer geometry, textures, shaders and sound you
-generate in code. Anything from a third party needs a licence that allows redistribution,
+Use any open-source libraries you like. Geometry, textures, shaders and sound can be generated
+in code or with the local tools above. Anything from a third party needs a licence that allows redistribution,
 recorded in `ASSETS.md` with its source. Commit no personal names, email addresses or machine
 paths.
 
