@@ -14,7 +14,7 @@ import math
 import random
 import importlib
 
-REPO = os.environ.get("LANTERN_REPO", "C:/Users/nicho/one-prompt-3d")
+REPO = os.environ.get("LANTERN_REPO", os.getcwd())  # set LANTERN_REPO to the repository root
 
 sys.path.insert(0, os.path.join(REPO, "blender"))
 import props_common as pc  # noqa: E402

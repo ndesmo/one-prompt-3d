@@ -80,16 +80,29 @@ const terrain = new Terrain(scene, snowMat, {
 scene.add(buildBackdrop(snowMat));
 
 // lantern posts
-const postGeo = new THREE.BoxGeometry(0.14, 2.4, 0.14); postGeo.translate(0, 1.2, 0);
-const lampGeo = new THREE.BoxGeometry(0.42, 0.5, 0.42); lampGeo.translate(0, 2.5, 0);
-const posts = new THREE.InstancedMesh(postGeo, lit(new THREE.MeshLambertMaterial({ color: 0x3a2c22 })), C.lanterns.length);
-const lamps = new THREE.InstancedMesh(lampGeo, new THREE.MeshBasicMaterial({ color: 0xffffff }), C.lanterns.length);
-const LAMP_OFF = new THREE.Color(0x39404d), LAMP_ON = new THREE.Color(0xffb040);
-C.lanterns.forEach((L, i) => {
-  M4.makeTranslation(L.x, L.y, L.z); posts.setMatrixAt(i, M4); lamps.setMatrixAt(i, M4); lamps.setColorAt(i, LAMP_OFF);
-});
-posts.frustumCulled = lamps.frustumCulled = false;
-scene.add(posts, lamps);
+const LAMP_OFF = new THREE.Color(0x141c2c), LAMP_ON = new THREE.Color().setRGB(3.2, 1.5, 0.45);
+let lamps;
+{
+  const n = C.lanterns.length, parts = models.lantern_post;
+  const place = (im) => { C.lanterns.forEach((L, i) => im.setMatrixAt(i, M4.compose(V3.set(L.x, L.y - 0.12, L.z), QT.setFromAxisAngle(UP, L.side > 0 ? Math.PI : 0), S3.set(1.15, 1.15, 1.15)))); im.frustumCulled = false; scene.add(im); };
+  if (parts) {
+    for (const p of parts) {
+      const glass = p.mat.name === 'LanternGlass';
+      const im = new THREE.InstancedMesh(p.geo, glass ? new THREE.MeshBasicMaterial({ color: 0xffffff }) : p.mat, n);
+      place(im);
+      if (glass) {
+        lamps = im; p.geo.computeBoundingBox(); const c = p.geo.boundingBox.getCenter(new THREE.Vector3());
+        C.lanterns.forEach((L) => { L.hx = L.x + (L.side > 0 ? -1 : 1) * c.x * 1.15; L.hy = L.y - 0.12 + c.y * 1.15; L.hz = L.z + (L.side > 0 ? -1 : 1) * c.z * 1.15; });
+      } else im.castShadow = true;
+    }
+  } else {
+    const postGeo = new THREE.BoxGeometry(0.14, 2.4, 0.14); postGeo.translate(0, 1.2, 0);
+    const lampGeo = new THREE.BoxGeometry(0.42, 0.5, 0.42); lampGeo.translate(0, 2.5, 0);
+    place(new THREE.InstancedMesh(postGeo, lit(new THREE.MeshLambertMaterial({ color: 0x3a2c22 })), n));
+    lamps = new THREE.InstancedMesh(lampGeo, new THREE.MeshBasicMaterial({ color: 0xffffff }), n); place(lamps);
+  }
+  C.lanterns.forEach((L, i) => lamps.setColorAt(i, LAMP_OFF));
+}
 
 // finish marker
 const gate = new THREE.Mesh(new THREE.BoxGeometry(22, 0.6, 0.6), new THREE.MeshBasicMaterial({ color: 0xffb040 }));

@@ -230,24 +230,33 @@ def polyhaven_file(repo, asset_id, map_name, res="1k", ext="jpg"):
     return path
 
 
-def derived_image(repo, name, src_path, size, non_color=False, fn=None):
-    """Load src_path, resize to size x size, optionally run fn(numpy RGBA array)
+def derived_image(repo, name, src_path, size, non_color=False, fn=None, crop=None):
+    """Load src_path, optionally crop it (x0, y0, x1, y1 in pixels, y up),
+    resize to `size` (an int or (w, h)), optionally run fn(numpy RGBA array)
     on it, save as JPEG next to the cache and return the packed image."""
     import numpy as np
     folder = os.path.join(repo, "blender", "textures")
     out_path = os.path.join(folder, name + ".jpg")
+    w, h = (size, size) if isinstance(size, int) else size
     old = bpy.data.images.get(name)
     if old is not None:
         bpy.data.images.remove(old)
     src = bpy.data.images.load(src_path, check_existing=False)
-    src.scale(size, size)
-    px = np.empty(size * size * 4, dtype=np.float32)
+    sw, sh = src.size
+    px = np.empty(sw * sh * 4, dtype=np.float32)
     src.pixels.foreach_get(px)
-    px = px.reshape(size, size, 4)
+    px = px.reshape(sh, sw, 4)
+    bpy.data.images.remove(src)
+    if crop is not None:
+        x0, y0, x1, y1 = crop
+        px = px[y0:y1, x0:x1, :]
     if fn is not None:
-        px = fn(px)
-    img = bpy.data.images.new(name, size, size, alpha=False)
+        px = fn(px.copy())
+    ch, cw = px.shape[0], px.shape[1]
+    img = bpy.data.images.new(name + "_tmp", cw, ch, alpha=False)
     img.pixels.foreach_set(np.clip(px, 0.0, 1.0).astype(np.float32).ravel())
+    if (cw, ch) != (w, h):
+        img.scale(w, h)
     img.filepath_raw = out_path
     img.file_format = "JPEG"
     scene = bpy.context.scene
@@ -255,7 +264,6 @@ def derived_image(repo, name, src_path, size, non_color=False, fn=None):
     scene.render.image_settings.quality = 88
     img.save()
     scene.render.image_settings.quality = q
-    bpy.data.images.remove(src)
     bpy.data.images.remove(img)
     img = bpy.data.images.load(out_path, check_existing=False)
     img.name = name
@@ -263,6 +271,26 @@ def derived_image(repo, name, src_path, size, non_color=False, fn=None):
         img.colorspace_settings.name = "Non-Color"
     img.pack()
     return img
+
+
+def wood_images(repo):
+    """Poly Haven 'wood_planks_grey' (CC0): one plank cut out of the 1k maps
+    (no seams, no screws) as a 256 x 1024 strip, grain along V."""
+    import numpy as np
+
+    def warm(px):
+        rgb = np.power(np.clip(px[:, :, :3], 0, 1), 0.85) * 1.2
+        px[:, :, :3] = rgb * np.array([1.08, 1.0, 0.90], dtype=np.float32)
+        return px
+
+    crop = (628, 0, 808, 800)
+    diff = bpy.data.images.get("wood_diff") or derived_image(
+        repo, "wood_diff", polyhaven_file(repo, "wood_planks_grey", "diff"), (256, 1024),
+        fn=warm, crop=crop)
+    nor = bpy.data.images.get("wood_nor") or derived_image(
+        repo, "wood_nor", polyhaven_file(repo, "wood_planks_grey", "nor_gl"), (256, 1024),
+        non_color=True, crop=crop)
+    return diff, nor
 
 
 # --------------------------------------------------------------------------
@@ -370,6 +398,131 @@ def triangulate(ob):
     ob.data.update()
 
 
+# --------------------------------------------------------------------------
+# primitives (all add to a Builder)
+# --------------------------------------------------------------------------
+def tube(b, rings, mat=0, col=(1, 1, 1), cap_start=False, cap_end=False, uv=None,
+         closed=True):
+    """Skin a list of rings (each a list of points, same count). `col` is a
+    colour or a function (ring index, point) -> colour. `uv` is an optional
+    function (ring index, corner index 0..n) -> (u, v)."""
+    n = len(rings[0])
+    ids = []
+    for i, ring in enumerate(rings):
+        ids.append([b.v(p, col(i, p) if callable(col) else col) for p in ring])
+    span = n if closed else n - 1
+    for i in range(len(rings) - 1):
+        for j in range(span):
+            k = (j + 1) % n
+            quad = (ids[i][j], ids[i][k], ids[i + 1][k], ids[i + 1][j])
+            uvq = None
+            if uv is not None:
+                uvq = [uv(i, j), uv(i, j + 1), uv(i + 1, j + 1), uv(i + 1, j)]
+            b.f(quad, mat, uv=uvq)
+    if cap_start:
+        b.f(list(reversed(ids[0])), mat,
+            uv=[uv(0, j) for j in reversed(range(n))] if uv else None)
+    if cap_end:
+        b.f(ids[-1], mat, uv=[uv(len(rings) - 1, j) for j in range(n)] if uv else None)
+    return ids
+
+
+def rect_ring(cx, cy, z, hx, hy, rot=0.0):
+    """Four corners of a rectangle, counter-clockwise seen from above."""
+    c, s = math.cos(rot), math.sin(rot)
+    out = []
+    for sx, sy in ((1, 1), (-1, 1), (-1, -1), (1, -1)):
+        x, y = sx * hx, sy * hy
+        out.append(Vector((cx + x * c - y * s, cy + x * s + y * c, z)))
+    return out
+
+
+def circle_ring(cx, cy, z, r, n, phase=0.0, ry=None):
+    ry = r if ry is None else ry
+    return [Vector((cx + math.cos(phase + 2 * math.pi * i / n) * r,
+                    cy + math.sin(phase + 2 * math.pi * i / n) * ry, z)) for i in range(n)]
+
+
+def box(b, centre, half, mat=0, col=(1, 1, 1), rot=0.0, uv=None):
+    cx, cy, cz = centre
+    tube(b, [rect_ring(cx, cy, cz - half[2], half[0], half[1], rot),
+             rect_ring(cx, cy, cz + half[2], half[0], half[1], rot)],
+         mat, col, cap_start=True, cap_end=True, uv=uv)
+
+
+def path_bar(b, pts, half_w, half_h, mat=0, col=(1, 1, 1), sides=4, side_axis=(0, 1, 0),
+             caps=True, uv=None):
+    """Sweep a rectangular (sides=4) or round section along a polyline. The
+    section's width axis stays along `side_axis`."""
+    pts = [Vector(p) for p in pts]
+    side = Vector(side_axis).normalized()
+    rings = []
+    for i, p in enumerate(pts):
+        if i == 0:
+            t = pts[1] - pts[0]
+        elif i == len(pts) - 1:
+            t = pts[-1] - pts[-2]
+        else:
+            t = (pts[i + 1] - pts[i]).normalized() + (pts[i] - pts[i - 1]).normalized()
+        t.normalize()
+        up = t.cross(side)
+        if up.length < 1e-6:
+            up = Vector((0, 0, 1))
+        up.normalize()
+        sd = up.cross(t).normalized()
+        ring = []
+        for k in range(sides):
+            a = 2 * math.pi * (k + 0.5) / sides
+            if sides == 4:
+                sx = 1.0 if math.cos(a) > 0 else -1.0
+                sy = 1.0 if math.sin(a) > 0 else -1.0
+            else:
+                sx, sy = math.cos(a), math.sin(a)
+            ring.append(p + sd * (sx * half_w) + up * (sy * half_h))
+        rings.append(ring)
+    # make the winding face outwards
+    a, c, d = rings[0][0], rings[0][1], rings[1][0]
+    centre0 = sum(rings[0], Vector((0, 0, 0))) / sides
+    if (c - a).cross(d - a).dot(a - centre0) < 0:
+        rings = [list(reversed(r)) for r in rings]
+    tube(b, rings, mat, col, cap_start=caps, cap_end=caps, uv=uv)
+
+
+def torus(b, centre, R, r, n_major, n_minor, mat=0, col=(1, 1, 1), axis="y"):
+    """A ring. axis is the direction of the hole."""
+    cx, cy, cz = centre
+    rings = []
+    for i in range(n_major + 1):
+        a = 2 * math.pi * i / n_major
+        ring = []
+        for j in range(n_minor):
+            p = 2 * math.pi * j / n_minor
+            rr = R + r * math.cos(p)
+            h = r * math.sin(p)
+            if axis == "y":
+                ring.append(Vector((cx + math.cos(a) * rr, cy + h, cz + math.sin(a) * rr)))
+            elif axis == "x":
+                ring.append(Vector((cx + h, cy + math.cos(a) * rr, cz + math.sin(a) * rr)))
+            else:
+                ring.append(Vector((cx + math.cos(a) * rr, cy + math.sin(a) * rr, cz + h)))
+        rings.append(ring)
+    a, c, d = rings[0][0], rings[0][1], rings[1][0]
+    mid = sum(rings[0], Vector((0, 0, 0))) / n_minor
+    if (c - a).cross(d - a).dot(a - mid) < 0:
+        rings = [list(reversed(rg)) for rg in rings]
+    tube(b, rings, mat, col)
+
+
+def weld(ob, dist=0.0005):
+    """Merge coincident vertices (keeps colours/UVs per corner as stored)."""
+    bm = bmesh.new()
+    bm.from_mesh(ob.data)
+    bmesh.ops.remove_doubles(bm, verts=bm.verts[:], dist=dist)
+    bm.to_mesh(ob.data)
+    bm.free()
+    ob.data.update()
+
+
 def weighted_normals(ob, smooth_angle=math.radians(50.0)):
     """Area-weighted custom normals: big facets stay flat, bevels round off."""
     me = ob.data
@@ -405,7 +558,7 @@ SNOW_SHADE = (0.55, 0.64, 0.82)
 
 
 def drape_cap(b, bvh, rng, centre, radius, mat=0, segs=10, rings=3, thick=0.14,
-              min_nz=0.45, max_drop=0.6, top=50.0, squash=1.0):
+              min_nz=0.45, max_drop=0.6, top=50.0, squash=1.0, overhang=0.0):
     """Lay a snow cap on whatever `bvh` (a BVHTree) holds, under a disc at
     centre=(x, y). Each spoke is pulled in until it rests on an up-facing
     surface, so the snow sits on ledges and stops at steep faces."""
@@ -449,6 +602,10 @@ def drape_cap(b, bvh, rng, centre, radius, mat=0, segs=10, rings=3, thick=0.14,
             x, y = cx + ca * r, cy + sa * r
             h = bvh.ray_cast(Vector((x, y, top)), down)
             z = h[0].z if (h[0] is not None and h[0].z > zc - max_drop * 1.5) else zprev
+            if k == rings and overhang > 0.0:
+                # the rim pillows out past the edge it rests on
+                x, y = cx + ca * (r + overhang), cy + sa * (r + overhang)
+                z = zprev
             zprev = z
             lift = thick * (1.0 - u * u) + (0.035 if k < rings else -0.03)
             col = tuple(SNOW[j] + (SNOW_SHADE[j] - SNOW[j]) * (u ** 2) * 0.8 for j in range(3))
@@ -487,7 +644,7 @@ def stone_images(repo):
         rgb = px[:, :, :3]
         grey = rgb.mean(axis=2, keepdims=True)
         rgb = grey + (rgb - grey) * 0.9            # slightly less saturated
-        rgb = np.power(np.clip(rgb, 0, 1), 0.80) * 1.25
+        rgb = np.power(np.clip(rgb, 0, 1), 0.80) * 1.45
         rgb = rgb * np.array([1.03, 1.0, 0.96], dtype=np.float32)
         px[:, :, :3] = rgb
         return px

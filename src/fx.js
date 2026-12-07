@@ -187,7 +187,7 @@ export class LanternGlows {
     scene.add(this.halo, this.pool);
     this.sync(new Uint8Array(n));
   }
-  headPos(L, out) { return out.set(L.x - L.side * 0.0, L.y + 2.15, L.z); }
+  headPos(L, out) { return L.hx !== undefined ? out.set(L.hx, L.hy, L.hz) : out.set(L.x, L.y + 2.15, L.z); }
   set(i, k) {
     const L = this.lanterns[i];
     this.headPos(L, this.v);
