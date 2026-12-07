@@ -1,8 +1,10 @@
 import * as THREE from 'three';
 import * as C from './course.js';
 import { newSim, step, start, DT } from './sim.js';
-import { Terrain } from './terrain.js';
-import { clamp, lerp, smooth } from './noise.js';
+import { Terrain, buildBackdrop } from './terrain.js';
+import { clamp, lerp, smooth, fbm } from './noise.js';
+import { Atmosphere, lit, U } from './atmo.js';
+import { makeSnowMaterial, snowMask } from './snow.js';
 
 const Q = new URLSearchParams(location.search);
 const qn = (k, d) => (Q.has(k) ? parseFloat(Q.get(k)) : d);
@@ -14,32 +16,26 @@ renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
 renderer.setSize(innerWidth, innerHeight);
 document.getElementById('app').appendChild(renderer.domElement);
 const scene = new THREE.Scene();
-const SKY = new THREE.Color(0x8fa8c8);
-scene.background = SKY;
-scene.fog = new THREE.Fog(SKY, 300, 4200);
-const camera = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 0.3, 9000);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFShadowMap;
+const camera = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 0.3, 30000);
+const atmo = new Atmosphere(scene, renderer);
 addEventListener('resize', () => {
   renderer.setSize(innerWidth, innerHeight);
   camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
 });
-scene.add(new THREE.HemisphereLight(0xcfe0ff, 0x5a6a80, 1.3));
-const sun = new THREE.DirectionalLight(0xfff0dd, 1.6);
-sun.position.set(-300, 400, -200);
-scene.add(sun);
 
 // ---------- terrain and objects (grey-box) ----------
 const treeGeo = new THREE.ConeGeometry(1, 1, 7); treeGeo.translate(0, 0.5, 0);
-const treeMat = new THREE.MeshLambertMaterial({ color: 0x2c4a3a });
+const treeMat = lit(new THREE.MeshLambertMaterial({ color: 0x2c4a3a }));
 const rockGeo = new THREE.IcosahedronGeometry(1, 0);
-const rockMat = new THREE.MeshLambertMaterial({ color: 0x6b6f78, flatShading: true });
+const rockMat = lit(new THREE.MeshLambertMaterial({ color: 0x6b6f78, flatShading: true }));
 const M4 = new THREE.Matrix4(), QT = new THREE.Quaternion(), V3 = new THREE.Vector3(), S3 = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
 
-const terrain = new Terrain(scene, new THREE.MeshLambertMaterial({ vertexColors: true }), {
-  colorFn(x, h, z, ny, c) {
-    const rock = smooth((0.8 - ny) / 0.14);
-    const ice = C.legAt(z) === 1 ? 0.12 : 0;
-    c[0] = lerp(0.93 - ice, 0.42, rock); c[1] = lerp(0.95 - ice * 0.3, 0.43, rock); c[2] = lerp(0.99, 0.47, rock);
-  },
+const snowMat = makeSnowMaterial();
+const terrain = new Terrain(scene, snowMat, {
+  colorFn: snowMask(C, fbm, smooth),
   onChunk(b, grp) {
     const list = C.obstacles(b);
     const trees = list.filter((o) => o.type === 'tree'), rocks = list.filter((o) => o.type === 'rock');
@@ -55,10 +51,12 @@ const terrain = new Terrain(scene, new THREE.MeshLambertMaterial({ vertexColors:
   },
 });
 
+scene.add(buildBackdrop(snowMat));
+
 // lantern posts
 const postGeo = new THREE.BoxGeometry(0.14, 2.4, 0.14); postGeo.translate(0, 1.2, 0);
 const lampGeo = new THREE.BoxGeometry(0.42, 0.5, 0.42); lampGeo.translate(0, 2.5, 0);
-const posts = new THREE.InstancedMesh(postGeo, new THREE.MeshLambertMaterial({ color: 0x3a2c22 }), C.lanterns.length);
+const posts = new THREE.InstancedMesh(postGeo, lit(new THREE.MeshLambertMaterial({ color: 0x3a2c22 })), C.lanterns.length);
 const lamps = new THREE.InstancedMesh(lampGeo, new THREE.MeshBasicMaterial({ color: 0xffffff }), C.lanterns.length);
 const LAMP_OFF = new THREE.Color(0x39404d), LAMP_ON = new THREE.Color(0xffb040);
 C.lanterns.forEach((L, i) => {
@@ -75,11 +73,11 @@ scene.add(gate);
 // rider (grey-box)
 const rider = new THREE.Group();
 const lean = new THREE.Group(); rider.add(lean);
-const board = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.05, 1.55), new THREE.MeshLambertMaterial({ color: 0xd8452e }));
+const board = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.05, 1.55), lit(new THREE.MeshLambertMaterial({ color: 0xd8452e })));
 board.position.y = 0.03; lean.add(board);
-const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.24, 0.8, 4, 10), new THREE.MeshLambertMaterial({ color: 0x2a4d7a }));
+const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.24, 0.8, 4, 10), lit(new THREE.MeshLambertMaterial({ color: 0x2a4d7a })));
 body.position.y = 0.95; lean.add(body);
-const head = new THREE.Mesh(new THREE.SphereGeometry(0.17, 12, 8), new THREE.MeshLambertMaterial({ color: 0xe8e2d8 }));
+const head = new THREE.Mesh(new THREE.SphereGeometry(0.17, 12, 8), lit(new THREE.MeshLambertMaterial({ color: 0xe8e2d8 })));
 head.position.y = 1.72; lean.add(head);
 const lamp = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.22, 0.16), new THREE.MeshBasicMaterial({ color: 0xffb040 }));
 lamp.position.set(0, 1.1, -0.34); lean.add(lamp);
@@ -168,7 +166,7 @@ function updateCamera(dt, rx, ry, rz) {
 // ---------- frame ----------
 const nrm = new THREE.Vector3(0, 1, 0), fwd = new THREE.Vector3(), side = new THREE.Vector3(), BM = new THREE.Matrix4();
 let acc = 0, last = performance.now(), fps = 60, tumble = 0;
-function render(alpha, dt) {
+function render(alpha, dt, now) {
   const rx = lerp(sim.px, sim.x, alpha), ry = lerp(sim.py, sim.y, alpha), rz = lerp(sim.pz, sim.z, alpha);
   let dyaw = sim.yaw - sim.pyaw; dyaw = Math.atan2(Math.sin(dyaw), Math.cos(dyaw));
   const yaw = sim.pyaw + dyaw * alpha;
@@ -183,6 +181,9 @@ function render(alpha, dt) {
   lean.rotation.set(tumble, 0, -sim.lean * 0.5);
   body.scale.y = 1 - sim.crouch * 0.3; body.position.y = 0.95 - sim.crouch * 0.22; head.position.y = 1.72 - sim.crouch * 0.45;
   updateCamera(dt, rx, ry, rz);
+  camera.updateMatrixWorld();
+  glow.getWorldPosition(U.uLanternPos.value);
+  atmo.update(Q.has('tod') ? qn('tod', 0) : sim.clock, now / 1000, camera, rider.position);
   terrain.update(sim.z, 1);
   renderer.render(scene, camera);
 
@@ -206,7 +207,7 @@ function frame(now) {
     if (acc > DT) acc = 0;
   }
   drain();
-  render(TEST ? 1 : acc / DT, dt);
+  render(TEST ? 1 : acc / DT, dt, now);
 }
 
 // ---------- test hooks ----------

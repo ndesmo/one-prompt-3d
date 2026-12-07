@@ -1,0 +1,104 @@
+// The snow: the ground is on screen all the time, so it gets its own material.
+// Standard PBR lighting (so shadows, the lantern's point light and fog all work) with
+// three scales of procedural normal detail, rock and blue ice by a per-vertex mask,
+// and view-dependent glitter.
+
+import * as THREE from 'three';
+import { lit } from './atmo.js';
+import { mulberry32 } from './noise.js';
+
+// A tileable detail texture: RG = normal xy of fine noise, B = height, A = a second noise.
+function detailTexture(size = 256) {
+  const rnd = mulberry32(991);
+  const P = 32, lat = new Float32Array(P * P * 2);
+  for (let i = 0; i < lat.length; i++) lat[i] = rnd();
+  const per = (x, y, f, ch) => { // periodic value noise, period = f cells
+    const xs = x * f, ys = y * f, ix = Math.floor(xs), iy = Math.floor(ys), fx = xs - ix, fy = ys - iy;
+    const ux = fx * fx * (3 - 2 * fx), uy = fy * fy * (3 - 2 * fy);
+    const g = (i, j) => lat[((((j % f) + f) % f) * P + (((i % f) + f) % f)) * 2 + ch];
+    return g(ix, iy) * (1 - ux) * (1 - uy) + g(ix + 1, iy) * ux * (1 - uy) + g(ix, iy + 1) * (1 - ux) * uy + g(ix + 1, iy + 1) * ux * uy;
+  };
+  const H = new Float32Array(size * size), A = new Float32Array(size * size);
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+    const u = x / size, v = y / size;
+    H[y * size + x] = per(u, v, 4, 0) * 0.5 + per(u, v, 8, 1) * 0.25 + per(u, v, 16, 0) * 0.15 + per(u, v, 32, 1) * 0.1;
+    A[y * size + x] = per(u, v, 8, 1) * 0.6 + per(u, v, 32, 0) * 0.4;
+  }
+  const d = new Uint8Array(size * size * 4);
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
+    const i = y * size + x, xl = y * size + ((x + size - 1) % size), xr = y * size + ((x + 1) % size);
+    const yu = ((y + size - 1) % size) * size + x, yd = ((y + 1) % size) * size + x;
+    const dx = (H[xr] - H[xl]) * size * 0.06, dy = (H[yd] - H[yu]) * size * 0.06;
+    d[i * 4] = Math.max(0, Math.min(255, 128 + dx * 127)); d[i * 4 + 1] = Math.max(0, Math.min(255, 128 + dy * 127));
+    d[i * 4 + 2] = H[i] * 255; d[i * 4 + 3] = A[i] * 255;
+  }
+  const t = new THREE.DataTexture(d, size, size, THREE.RGBAFormat);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true;
+  return t;
+}
+
+export function makeSnowMaterial() {
+  const tex = detailTexture();
+  const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.82, metalness: 0 });
+  const extra = (sh) => {
+    sh.uniforms.uDetail = { value: tex };
+    sh.vertexShader = 'attribute vec3 aMat; varying vec3 vMat;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n\tvMat = aMat;');
+    sh.fragmentShader = `uniform sampler2D uDetail; varying vec3 vMat;
+float lrH(vec2 p){ vec3 p3 = fract(vec3(p.xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
+float lrGlint(vec2 xz, float cell, vec3 vd){
+  vec2 g = xz * cell; vec2 id = floor(g); vec2 f = fract(g) - 0.5;
+  vec2 fwv = fwidth(g); float aa = smoothstep(0.8, 0.25, max(fwv.x, fwv.y));
+  float r = lrH(id), r2 = lrH(id + 7.31);
+  float tw = smoothstep(0.80, 1.0, sin(r * 6.2831 + dot(vd, vec3(41.0, 23.0, 29.0)) * (2.0 + r2 * 4.0)));
+  return aa * step(0.86, r2) * tw * smoothstep(0.3, 0.05, length(f + (vec2(r, r2) - 0.5) * 0.4));
+}
+` + sh.fragmentShader;
+    sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
+  vec3 lrP = vLrWorld;
+  float lrDist = length(vViewPosition);
+  vec4 d1 = texture2D(uDetail, lrP.xz * 0.31);
+  vec4 d2 = texture2D(uDetail, vec2(lrP.x * 0.9 + lrP.z * 0.35, lrP.z * 0.9 - lrP.x * 0.35) * vec2(0.021, 0.061));
+  vec4 d3 = texture2D(uDetail, lrP.zx * 0.0113 + 0.37);
+  float lrRock = smoothstep(0.42, 0.58, vMat.x + (d3.a - 0.5) * 0.5 + (d2.b - 0.5) * 0.25);
+  float lrIce = smoothstep(0.45, 0.6, vMat.y + (d3.b - 0.5) * 0.7);
+  lrIce *= 1.0 - lrRock;
+  vec3 rockCol = mix(vec3(0.20, 0.20, 0.24), vec3(0.38, 0.35, 0.35), d2.a) * (0.6 + 0.8 * d1.b);
+  rockCol = mix(rockCol, vec3(0.8, 0.84, 0.92), smoothstep(0.55, 0.8, d2.b + d1.a * 0.25) * 0.6);
+  vec3 snowCol = vec3(0.86, 0.90, 0.97) * (0.93 + 0.07 * d3.b) * (0.9 + 0.1 * vMat.z);
+  vec3 iceCol = mix(vec3(0.30, 0.55, 0.72), vec3(0.55, 0.78, 0.90), d2.b);
+  diffuseColor.rgb = mix(mix(snowCol, iceCol, lrIce), rockCol, lrRock);
+`);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+  float nearK = smoothstep(90.0, 10.0, lrDist);
+  vec2 dn = (d1.rg - 0.5) * (0.22 * nearK) + (d2.rg - 0.5) * 0.5 + (d3.rg - 0.5) * 0.35;
+  dn = mix(dn, (d1.rg - 0.5) * 1.3 * nearK + (d2.rg - 0.5) * 1.5 + (d3.rg - 0.5) * 1.2, lrRock);
+  dn *= 1.0 - 0.75 * lrIce;
+  normal = normalize(normal + mat3(viewMatrix) * vec3(dn.x, 0.0, dn.y));
+`);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
+  roughnessFactor = mix(mix(0.8, 0.22, lrIce), 0.92, lrRock);`);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', `
+  {
+    vec3 vdW = normalize(cameraPosition - lrP);
+    float gl = lrGlint(lrP.xz, 30.0, vdW) + lrGlint(lrP.xz, 11.0, vdW) * 0.5;
+    float ld = distance(lrP, uLanternPos);
+    vec3 glCol = uMoonCol * 1.6 + uSunCol * lrSunMask() * 0.6 + uLanternCol * (9.0 / (1.0 + ld * ld * 0.1));
+    outgoingLight += gl * glCol * (1.0 - lrRock) * (1.0 - 0.6 * lrIce) * 0.9;
+  }
+#include <opaque_fragment>`);
+  };
+  extra.key = 'snow';
+  return lit(mat, extra);
+}
+
+// per-vertex material mask for the terrain: x = rock, y = ice, z = brightness
+export function snowMask(C, fbm, smooth) {
+  return (x, h, z, ny, c) => {
+    const steep = smooth((0.8 - ny) / 0.16);
+    c[0] = steep * 0.95 + fbm(x / 23, z / 23, 2, 5) * 0.12;
+    const glacier = smooth((z - 2250) / 250) * smooth((4500 - z) / 300);
+    c[1] = glacier * (0.36 + smooth((0.97 - ny) / 0.1) * 0.5) ;
+    c[2] = 0.5 + fbm(x / 60, z / 60, 2, 9) * 0.5;
+  };
+}

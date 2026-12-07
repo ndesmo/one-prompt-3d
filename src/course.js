@@ -141,6 +141,11 @@ function kickerH(z, d) {
   return h;
 }
 
+// other mountains, far from the route (absolute altitude)
+export function farField(x, z) {
+  return 820 + ridged(x / 3100 + 3.7, z / 3100 - 1.2, 5, 91) * 2250 + fbm(x / 700, z / 700, 3, 63) * 120;
+}
+
 // ---- the height function ----
 export function height(x, z) {
   const f = clamp(z, Z_MIN, Z_MAX - 1) - Z_MIN;
@@ -156,13 +161,21 @@ export function height(x, z) {
     side = d > 0 ? L(T.sideL) : L(T.sideR); // +X is screen-left when looking downhill
     const edge = (2 * bowl) / w; // carry the bowl's edge slope outwards, fading
     h += bowl + edge * 18 * (1 - Math.exp(-e / 18));
-    h += side > 0 ? (side * 1.0 * e * e) / (e + 10) : (side * 1.35 * e * e) / (e + 16);
+    const q = (e * e) / (e + 10);
+    h += side > 0 ? side * 380 * (1 - Math.exp(-q / 380)) : side * 520 * (1 - Math.exp(-q / 400));
   }
   const pf = 0.3 + 0.7 * smooth(u);
   h += rough * (fbm(x / 150, z / 150, 3, 11) * 7 * pf + fbm(x / 37, z / 37, 2, 23) * 1.4 * pf + vnoise(x / 9, z / 9, 37) * 0.2);
   if (e > 30) {
     const m = smooth((e - 30) / 280);
     h += ridged(x / 430, z / 430, 4, 7) * m * 230 * Math.max(side, -0.15) + fbm(x / 60, z / 60, 3, 51) * m * 14;
+    // far field: beyond the route's own valley the world becomes a range of other mountains
+    const zo = Math.max(Z_MIN + 150 - z, z - (Z_MAX - 250), 0);
+    const fb = Math.max(smooth((e - 650) / 2400), smooth(zo / 2600));
+    if (fb > 0) h += (farField(x, z) - h) * fb;
+  } else if (z > Z_MAX - 250 || z < Z_MIN + 150) {
+    const zo = Math.max(Z_MIN + 150 - z, z - (Z_MAX - 250), 0);
+    h += (farField(x, z) - h) * smooth(zo / 2600);
   }
   if (u < 1.05) h += kickerH(z, d);
   return h;

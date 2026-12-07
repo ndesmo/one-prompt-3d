@@ -50,7 +50,7 @@ function buildPatch(x0, z0, nx, nz, step, sink, colorFn) {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
-  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  g.setAttribute('aMat', new THREE.BufferAttribute(col, 3));
   g.setIndex(nv > 65535 ? new THREE.Uint32BufferAttribute(idx, 1) : new THREE.Uint16BufferAttribute(idx, 1));
   g.computeBoundingSphere();
   return g;
@@ -113,4 +113,24 @@ export class Terrain {
     }
     return done;
   }
+}
+
+// The far range: one coarse static mesh of the whole world out to the horizon, sunk
+// along the route so the detailed chunks always draw over it.
+export function buildBackdrop(material) {
+  const step = 250, x0 = -15000, z0 = -11000, nx = 120, nz = 132;
+  const g = buildPatch(x0, z0, nx, nz, step, 0, (x, h, z, ny, c) => {
+    c[0] = Math.min(1, Math.max(0, (0.8 - ny) / 0.2)) * 0.95; c[1] = 0; c[2] = 0.6;
+  });
+  const p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), z = p.getZ(i);
+    const d = Math.abs(x - C.cx(z));
+    const near = Math.max(0, Math.min(1, (1900 - d) / 500)) * (z > -1500 && z < 11500 ? 1 : 0);
+    p.setY(i, p.getY(i) - 90 * near);
+  }
+  g.computeBoundingSphere();
+  const m = new THREE.Mesh(g, material);
+  m.matrixAutoUpdate = false; m.frustumCulled = false;
+  return m;
 }
