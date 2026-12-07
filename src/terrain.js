@@ -134,3 +134,14 @@ export function buildBackdrop(material) {
   m.matrixAutoUpdate = false; m.frustumCulled = false;
   return m;
 }
+
+// Height of the drawn near-terrain mesh (2 m grid, split on the same diagonal as buildPatch),
+// so decals and the board sit on what is actually rendered rather than on the analytic surface.
+export function meshHeight(x, z) {
+  const i = Math.floor(x / 2), j = Math.floor(z / 2), fx = x / 2 - i, fz = z / 2 - j;
+  const x0 = i * 2, z0 = j * 2;
+  const h10 = C.height(x0 + 2, z0), h01 = C.height(x0, z0 + 2);
+  if (fx + fz <= 1) { const h00 = C.height(x0, z0); return h00 + (h10 - h00) * fx + (h01 - h00) * fz; }
+  const h11 = C.height(x0 + 2, z0 + 2);
+  return h11 + (h01 - h11) * (1 - fx) + (h10 - h11) * (1 - fz);
+}

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import * as C from './course.js';
 import { newSim, step, start, DT } from './sim.js';
-import { Terrain, buildBackdrop } from './terrain.js';
+import { Terrain, buildBackdrop, meshHeight } from './terrain.js';
 import { clamp, lerp, smooth, fbm } from './noise.js';
 import { Atmosphere, lit, U } from './atmo.js';
 import { makeSnowMaterial, snowMask } from './snow.js';
@@ -143,6 +143,18 @@ addEventListener('keydown', (e) => {
 });
 addEventListener('keyup', (e) => { const k = KEYMAP[e.code]; if (k) keys.delete(k); });
 addEventListener('blur', () => keys.clear());
+// touch: four on-screen buttons; a tap anywhere starts or restarts
+for (const [id, k] of [['tL', 'l'], ['tR', 'r'], ['tB', 'd'], ['tJ', 'j']]) {
+  const b = document.getElementById(id);
+  b.addEventListener('pointerdown', (e) => { keys.add(k); b.setPointerCapture(e.pointerId); e.preventDefault(); });
+  const up = () => keys.delete(k);
+  b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up);
+}
+addEventListener('pointerdown', (e) => {
+  if (e.pointerType !== 'touch') return;
+  audio.start();
+  if (sim.mode === 'ready') start(sim); else if (sim.mode === 'done' && endT > 5.5) restart();
+});
 
 // ---------- game state ----------
 function simOpts() {
@@ -206,7 +218,8 @@ function updateCamera(dt, rx, ry, rz) {
   shake = Math.max(shake * Math.exp(-dt * 7), sim.impact * 0.25);
   camera.position.copy(camPos);
   camera.position.y += Math.sin(performance.now() * 0.05) * shake;
-  camLook.set(rx + Math.sin(camYaw + co * 0.35) * 7 * CK, ry + 1.15, rz + Math.cos(camYaw + co * 0.35) * 7 * CK);
+  camLook.set(rx + Math.sin(camYaw + (ready ? co * 0.35 : co)) * (ready ? 7 : 1.5) * CK, ry + 1.15, rz + Math.cos(camYaw + (ready ? co * 0.35 : co)) * (ready ? 7 : 1.5) * CK);
+  if (!ready && co === 0) camLook.set(rx + Math.sin(camYaw) * 7 * CK, ry + 1.15, rz + Math.cos(camYaw) * 7 * CK);
   camera.lookAt(camLook);
   camera.rotateZ(-sim.lean * 0.05 * Math.min(1, sp / 10));
   const fov = 60 + clamp(sp - 8, 0, 26) * 0.75;
@@ -217,7 +230,9 @@ function updateCamera(dt, rx, ry, rz) {
 const nrm = new THREE.Vector3(0, 1, 0), fwd = new THREE.Vector3(), side = new THREE.Vector3(), BM = new THREE.Matrix4();
 let acc = 0, last = performance.now(), fps = 60, tumble = 0;
 function render(alpha, dt, now) {
-  const rx = lerp(sim.px, sim.x, alpha), ry = lerp(sim.py, sim.y, alpha), rz = lerp(sim.pz, sim.z, alpha);
+  const rx = lerp(sim.px, sim.x, alpha), rz = lerp(sim.pz, sim.z, alpha);
+  // draw the board on the rendered mesh, which differs from the analytic surface by a few centimetres
+  const ry = lerp(sim.py, sim.y, alpha) + (sim.ground ? meshHeight(rx, rz) - C.height(rx, rz) : 0);
   let dyaw = sim.yaw - sim.pyaw; dyaw = Math.atan2(Math.sin(dyaw), Math.cos(dyaw));
   const yaw = sim.pyaw + dyaw * alpha;
   // orient the rider to the ground when riding, upright in the air
@@ -229,7 +244,7 @@ function render(alpha, dt, now) {
   rider.position.set(rx, ry, rz);
   rider.updateWorldMatrix(true, false);
   riderView.update(sim, dt, now / 1000);
-  glow.position.copy(riderView.lanternPos); glow.position.y -= 0.25;
+  glow.position.copy(riderView.lanternPos); glow.position.y = Math.max(glow.position.y - 0.25, C.height(glow.position.x, glow.position.z) + 1.0); // never so close to the snow that it burns out
   updateCamera(dt, rx, ry, rz);
   camera.updateMatrixWorld();
   U.uLanternPos.value.copy(glow.position);

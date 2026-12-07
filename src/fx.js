@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import * as C from './course.js';
 import { U } from './atmo.js';
+import { meshHeight } from './terrain.js';
 import { mulberry32, clamp } from './noise.js';
 
 const rnd = mulberry32(4242);
@@ -86,7 +87,7 @@ export class Track {
     this.mat = new THREE.ShaderMaterial({
       uniforms: { uHead: { value: 0 } },
       transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
-      blending: THREE.MultiplyBlending, premultipliedAlpha: true,
+      blending: THREE.MultiplyBlending, premultipliedAlpha: true, side: THREE.DoubleSide,
       vertexShader: `attribute vec2 aT; varying vec2 vT; void main(){ vT = aT; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
       fragmentShader: `varying vec2 vT; void main(){ float e = 1.0 - abs(vT.y); float groove = smoothstep(0.0, 0.5, e);
         float rim = smoothstep(0.25, 0.0, e) * 0.0;
@@ -104,8 +105,8 @@ export class Track {
     this.pos.copyWithin(0, 6); this.al.copyWithin(0, 4);
     const i = NT - 1;
     const lx = x - sx * w, lz = z - sz * w, rx = x + sx * w, rz = z + sz * w;
-    this.pos[i * 6] = lx; this.pos[i * 6 + 1] = C.height(lx, lz) + 0.035; this.pos[i * 6 + 2] = lz;
-    this.pos[i * 6 + 3] = rx; this.pos[i * 6 + 4] = C.height(rx, rz) + 0.035; this.pos[i * 6 + 5] = rz;
+    this.pos[i * 6] = lx; this.pos[i * 6 + 1] = meshHeight(lx, lz) + 0.03; this.pos[i * 6 + 2] = lz;
+    this.pos[i * 6 + 3] = rx; this.pos[i * 6 + 4] = meshHeight(rx, rz) + 0.03; this.pos[i * 6 + 5] = rz;
     this.al[i * 4] = alpha; this.al[i * 4 + 1] = -1; this.al[i * 4 + 2] = alpha; this.al[i * 4 + 3] = 1;
     // fade the oldest stretch
     for (let k = 0; k < 40; k++) { const f = k / 40; this.al[k * 4] = Math.min(this.al[k * 4], f); this.al[k * 4 + 2] = Math.min(this.al[k * 4 + 2], f); }
@@ -146,7 +147,7 @@ export class ContactShadow {
     this.q = new THREE.Quaternion(); this.up = new THREE.Vector3(0, 1, 0); this.n = new THREE.Vector3(); this.tmp = { x: 0, y: 1, z: 0 };
   }
   update(x, y, z, yaw) {
-    const h = C.height(x, z), air = Math.max(0, y - h);
+    const h = meshHeight(x, z), air = Math.max(0, y - h);
     C.normal(x, z, this.tmp); this.n.set(this.tmp.x, this.tmp.y, this.tmp.z);
     this.q.setFromUnitVectors(this.up, this.n);
     this.mesh.quaternion.copy(this.q); this.mesh.rotateY(yaw);
@@ -194,7 +195,7 @@ export class LanternGlows {
     this.m.compose(this.v, this.q.identity(), this.s.setScalar(k * 2.6)); this.halo.setMatrixAt(i, this.m);
     C.normal(L.x, L.z, this.tmp); this.nn.set(this.tmp.x, this.tmp.y, this.tmp.z);
     this.q.setFromUnitVectors(this.up, this.nn);
-    this.m.compose(this.v.set(L.x, L.y + 0.06, L.z), this.q, this.s.set(k * 13, 1, k * 13)); this.pool.setMatrixAt(i, this.m);
+    this.m.compose(this.v.set(L.x, meshHeight(L.x, L.z) + 0.08, L.z), this.q, this.s.set(k * 13, 1, k * 13)); this.pool.setMatrixAt(i, this.m);
   }
   sync(mask) {
     for (let i = 0; i < this.lanterns.length; i++) { this.t[i] = mask[i] ? 1 : 0; this.set(i, this.t[i]); }

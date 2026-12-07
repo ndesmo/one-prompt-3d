@@ -68,7 +68,7 @@ float lrGlint(vec2 xz, float cell, vec3 vd){
   float lrIce = smoothstep(0.45, 0.6, vMat.y + (d3.b - 0.5) * 0.7);
   lrIce *= 1.0 - lrRock;
   vec3 rockCol = mix(vec3(0.20, 0.20, 0.24), vec3(0.38, 0.35, 0.35), d2.a) * (0.6 + 0.8 * d1.b);
-  rockCol = mix(rockCol, vec3(0.8, 0.84, 0.92), smoothstep(0.55, 0.8, d2.b + d1.a * 0.25) * 0.6);
+  rockCol = mix(rockCol, vec3(0.8, 0.84, 0.92), smoothstep(0.55, 0.8, mix(f1.a * 0.7 + f2.b * 0.5, d2.b + d1.a * 0.25, smoothstep(170.0, 40.0, lrDist))) * 0.6);
   vec3 snowCol = vec3(0.86, 0.90, 0.97) * (0.93 + 0.07 * d3.b) * (0.9 + 0.1 * vMat.z);
   vec3 iceCol = mix(vec3(0.30, 0.55, 0.72), vec3(0.55, 0.78, 0.90), d2.b);
   diffuseColor.rgb = mix(mix(snowCol, iceCol, lrIce), rockCol, lrRock);
