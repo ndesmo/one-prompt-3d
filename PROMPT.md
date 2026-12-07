@@ -84,13 +84,15 @@ around it.
   - Do not call `generate_image`, `generate_video` or `generate_gaussian_world`.
   - The scene belongs to you for this project. Save your working `.blend` files inside the
     repository's ignored `.playwright-mcp/` folder or another ignored folder, not in git.
-- **FLUX.1 [schnell]** through a local ComfyUI (data folder `~/Documents/ComfyUI2`, app under
-  the user's local `Programs/ComfyUI`; start its `main.py` with ComfyUI's own Python, bound to
-  localhost, and post a workflow to its HTTP API). Good for textures, skies, decals and concept
-  images to aim your art at. Use only the schnell model, which is Apache-2.0; do not use
-  FLUX.1 [dev], whose licence is non-commercial. Never name another work, artist or studio in
-  a prompt. Record anything generated that you commit in `ASSETS.md` with the model and prompt.
-  Run one generation at a time.
+- **Local image generation** (tools named `mcp__local-image__*`, if they are listed in your
+  session). `generate_image` makes PNG images on this machine with FLUX.1 [schnell], which is
+  Apache-2.0, free and offline; `status` says whether it is ready. Good for textures, skies,
+  decals, UI art and concept images to aim your art at. It takes about a minute to warm up,
+  then well under a minute an image. It does not reliably make seamless tiles, transparency
+  or readable text, so look at every result before using it. Never name another work, artist
+  or studio in a prompt. Record anything generated that you commit in `ASSETS.md` with the
+  prompt and seed. If the tools are not listed, do without them; do not start ComfyUI
+  yourself.
 
 ## How to work
 

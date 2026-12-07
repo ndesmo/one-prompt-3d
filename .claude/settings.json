@@ -13,7 +13,9 @@
       "Bash(gh issue *)",
       "Bash(gh run *)",
       "Bash(gh workflow *)",
-      "mcp__plugin_playwright_playwright__*"
+      "mcp__plugin_playwright_playwright__*",
+      "mcp__local-image__*",
+      "mcp__blender__*"
     ],
     "deny": [
       "Bash(git push --force*)",
