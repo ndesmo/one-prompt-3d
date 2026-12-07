@@ -7,6 +7,9 @@ import { Atmosphere, lit, U } from './atmo.js';
 import { makeSnowMaterial, snowMask } from './snow.js';
 import { Powder, Track, ContactShadow, LanternGlows, emitSpray } from './fx.js';
 import { GameAudio } from './audio.js';
+import * as HUD from './hud.js';
+import { loadAll } from './models.js';
+import { Forest } from './forest.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -40,7 +43,9 @@ addEventListener('resize', () => {
   camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
 });
 
-// ---------- terrain and objects (grey-box) ----------
+// ---------- terrain and objects ----------
+const models = await loadAll(['spruce_a', 'spruce_a_lod1', 'spruce_b', 'spruce_b_lod1', 'rock_a', 'rock_b', 'rock_c', 'lantern_post', 'shrine']);
+const forest = new Forest(scene, models, [{ hi: 'spruce_a', lo: 'spruce_a_lod1', height: 12 }, { hi: 'spruce_b', lo: 'spruce_b_lod1', height: 9 }]);
 const treeGeo = new THREE.ConeGeometry(1, 1, 7); treeGeo.translate(0, 0.5, 0);
 const treeMat = lit(new THREE.MeshLambertMaterial({ color: 0x2c4a3a }));
 const rockGeo = new THREE.IcosahedronGeometry(1, 0);
@@ -59,10 +64,17 @@ const terrain = new Terrain(scene, snowMat, {
       arr.forEach((o, i) => { fn(o); im.setMatrixAt(i, M4); });
       im.frustumCulled = false; grp.add(im);
     };
-    mk(trees, treeGeo, treeMat, (o) => M4.compose(V3.set(o.x, o.y - 0.3, o.z), QT.setFromAxisAngle(UP, o.rot), S3.set(o.h * 0.2, o.h, o.h * 0.2)));
-    mk(rocks, rockGeo, rockMat, (o) => M4.compose(V3.set(o.x, o.y + o.r * 0.1, o.z), QT.setFromAxisAngle(UP, o.rot), S3.set(o.r, o.r, o.r)));
+    if (forest.ok) forest.addChunk(b, trees, grp);
+    else mk(trees, treeGeo, treeMat, (o) => M4.compose(V3.set(o.x, o.y - 0.3, o.z), QT.setFromAxisAngle(UP, o.rot), S3.set(o.h * 0.2, o.h, o.h * 0.2)));
+    const rk = ['rock_a', 'rock_b', 'rock_c'].map((n) => models[n]);
+    if (rk.every(Boolean)) rk.forEach((m, vi) => { const arr = rocks.filter((o) => o.v % 3 === vi); if (!arr.length) return;
+      for (const part of m) { const im = new THREE.InstancedMesh(part.geo, part.mat, arr.length);
+        arr.forEach((o, i) => im.setMatrixAt(i, M4.compose(V3.set(o.x, o.y - o.r * 0.22, o.z), QT.setFromAxisAngle(UP, o.rot), S3.set(o.r * 1.15, o.r * 1.15, o.r * 1.15))));
+        im.castShadow = true; im.receiveShadow = true; im.computeBoundingSphere(); grp.add(im); } });
+    else mk(rocks, rockGeo, rockMat, (o) => M4.compose(V3.set(o.x, o.y + o.r * 0.1, o.z), QT.setFromAxisAngle(UP, o.rot), S3.set(o.r, o.r, o.r)));
     return null;
   },
+  onDrop(b) { forest.dropChunk(b); },
 });
 
 scene.add(buildBackdrop(snowMat));
@@ -131,30 +143,22 @@ function simOpts() {
   return o;
 }
 let sim = newSim(simOpts());
-function restart(keepOpts) { sim = newSim(keepOpts ? simOpts() : {}); camPos.set(0, 0, 0); camInit = false; lampsDirty(); glows.sync(sim.litMask); track.reset(); hud.card.style.display = 'none'; }
+function restart(keepOpts) { sim = newSim(keepOpts ? simOpts() : {}); camPos.set(0, 0, 0); camInit = false; lampsDirty(); glows.sync(sim.litMask); track.reset(); HUD.setScreen(sim.mode === 'ready' ? 'title' : ''); }
 function lampsDirty() { C.lanterns.forEach((L, i) => lamps.setColorAt(i, sim.litMask[i] ? LAMP_ON : LAMP_OFF)); lamps.instanceColor.needsUpdate = true; }
 
-// ---------- HUD (grey-box) ----------
-const $ = (id) => document.getElementById(id);
-const hud = { speed: $('speed'), score: $('score'), leg: $('leg'), dawn: $('dawnme'), sunm: $('dawnsun'), toast: $('toast'), card: $('card'), clock: $('clock'), mult: $('mult') };
-let toastT = 0;
-function toast(txt, t = 1.6) { hud.toast.textContent = txt; hud.toast.style.opacity = 1; toastT = t; }
-const fmt = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
+// ---------- events from the simulation ----------
 function drain() {
   for (const e of sim.events) {
     if (e.type === 'lantern') { lamps.setColorAt(e.i, LAMP_ON); lamps.instanceColor.needsUpdate = true; glows.light(e.i); audio.lantern(e.streak); }
     else if (e.type === 'pop') audio.burst(0.18, 2400, 0.16);
     else if (e.type === 'finish') audio.finish();
     else if (e.type === 'land') { audio.thump(Math.min(1, 0.25 + e.vn / 9)); powder.burst(sim.x, sim.y, sim.z, Math.min(90, 12 + e.vn * 9), 1.2 + e.vn * 0.25, sim.vx, sim.vz); }
-    else if (e.type === 'trick') { toast(`${e.name}  +${e.pts}`); audio.trick(e.pts > 500); }
-    else if (e.type === 'wipe') { toast('Wipe-out', 1); audio.thump(1, 1); audio.burst(0.4, 700, 0.6); powder.burst(sim.x, sim.y, sim.z, 110, 4.5, sim.vx, sim.vz); }
-    else if (e.type === 'leg') toast(`${C.LEGS[e.leg].name} - ${C.LEGS[e.leg].line}`, 3);
-    else if (e.type === 'go') toast(`${C.LEGS[0].name} - ${C.LEGS[0].line}`, 3);
-    else if (e.type === 'done') {
-      hud.card.style.display = 'block';
-      hud.card.innerHTML = `<h1>${sim.beatDawn ? 'The flame arrived before the sun.' : 'The sun got there first.'}</h1>
-        <p>Time ${fmt(sim.finishClock)} &nbsp; Lanterns ${sim.lit}/${C.lanterns.length} &nbsp; Style ${sim.score} &nbsp; Best trick ${sim.bestTrick} &nbsp; Falls ${sim.wipes}</p><p>Enter to ride again</p>`;
-    }
+    else if (e.type === 'trick') { HUD.toast(e.name, e.pts); audio.trick(e.pts > 500); }
+    else if (e.type === 'wipe') { HUD.toast('Wipe-out', 0, 1); audio.thump(1, 1); audio.burst(0.4, 700, 0.6); powder.burst(sim.x, sim.y, sim.z, 110, 4.5, sim.vx, sim.vz); }
+    else if (e.type === 'respawn') HUD.flash();
+    else if (e.type === 'leg') HUD.legCard(e.leg);
+    else if (e.type === 'go') { HUD.setScreen(''); HUD.legCard(0); }
+    else if (e.type === 'done') HUD.showEnd(sim);
   }
   sim.events.length = 0;
 }
@@ -208,6 +212,7 @@ function render(alpha, dt, now) {
   glow.getWorldPosition(U.uLanternPos.value);
   atmo.update(Q.has('tod') ? qn('tod', 0) : sim.clock, now / 1000, camera, rider.position);
   terrain.update(sim.z, 1);
+  forest.update(rx, rz, C.BUCKET);
   emitSpray(powder, sim, rx, ry, rz, fwd, side, dt);
   ambCol.copy(atmo.hemi.color).multiplyScalar(atmo.hemi.intensity * 0.3);
   powder.update(dt, ambCol, renderer.domElement.height, camera.fov);
@@ -215,14 +220,7 @@ function render(alpha, dt, now) {
   composer.render();
   audio.update(dt, { speed: Math.hypot(sim.vx, sim.vy, sim.vz), ground: sim.ground, spray: sim.spray, live: sim.mode === 'run' || sim.mode === 'finish', title: sim.mode === 'ready', dawn: atmo.p });
 
-  const sp = Math.hypot(sim.vx, sim.vy, sim.vz);
-  hud.speed.textContent = Math.round(sp * 3.6);
-  hud.score.textContent = sim.score; hud.mult.textContent = sim.mult > 1 ? `x${sim.mult.toFixed(1)}` : '';
-  hud.leg.textContent = C.LEGS[sim.leg].name; hud.clock.textContent = fmt(sim.clock);
-  hud.dawn.style.left = `${clamp(sim.z / C.FINISH_Z, 0, 1) * 100}%`;
-  hud.sunm.style.width = `${clamp(C.sunZ(sim.clock) / C.FINISH_Z, 0, 1) * 100}%`;
-  if (toastT > 0) { toastT -= dt; if (toastT <= 0) hud.toast.style.opacity = 0; }
-  $('title').style.display = sim.mode === 'ready' ? 'block' : 'none';
+  HUD.frame(sim, dt);
 }
 function frame(now) {
   requestAnimationFrame(frame);
@@ -255,4 +253,5 @@ window.__lr = {
 };
 
 terrain.update(sim.z, 40);
+HUD.setScreen(sim.mode === 'ready' ? 'title' : '');
 requestAnimationFrame(frame);

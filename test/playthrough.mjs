@@ -42,7 +42,7 @@ try {
   }
   for (const k of [...held]) await hold(k, false);
   await page.waitForTimeout(300);
-  const card = await page.evaluate(() => document.getElementById('card').innerText);
+  const card = await page.evaluate(() => document.body.className === 'end' ? document.getElementById('end').innerText : '');
   await page.screenshot({ path: '.playwright-mcp/playthrough-end.png' });
   console.log('ending card:', card.replace(/\s+/g, ' ').slice(0, 200));
   console.log(`result: time ${st.finishClock.toFixed(1)} s, lanterns ${st.lit}, falls ${st.wipes}, beatDawn ${st.beatDawn}, score ${st.score}`);

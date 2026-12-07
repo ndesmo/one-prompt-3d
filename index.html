@@ -2,37 +2,106 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
 <title>The Lantern Run</title>
 <style>
-  html, body { margin: 0; height: 100%; background: #0b1220; overflow: hidden; font-family: system-ui, sans-serif; color: #fff; }
+  :root { --gold: #ffc27a; --ink: #0a1226; --serif: 'Iowan Old Style', 'Palatino Linotype', Palatino, Georgia, serif; --sans: 'Segoe UI', system-ui, -apple-system, 'Helvetica Neue', sans-serif; }
+  html, body { margin: 0; height: 100%; background: #060b18; overflow: hidden; font-family: var(--sans); color: #f3f1ea; -webkit-user-select: none; user-select: none; }
   #app canvas { display: block; }
-  .hud { position: fixed; pointer-events: none; text-shadow: 0 1px 3px rgba(0,0,0,.6); }
-  #tl { left: 20px; top: 16px; font-size: 15px; }
-  #tr { right: 20px; top: 16px; text-align: right; font-size: 22px; }
-  #bl { left: 20px; bottom: 18px; font-size: 34px; font-weight: 600; }
-  #bl small { font-size: 13px; font-weight: 400; opacity: .8; }
-  #dawn { left: 20%; right: 20%; top: 20px; height: 6px; background: rgba(20,40,80,.55); border-radius: 3px; }
-  #dawnsun { position: absolute; left: 0; top: 0; bottom: 0; background: #ffb040; border-radius: 3px; }
-  #dawnme { position: absolute; top: -5px; width: 4px; height: 16px; background: #fff; margin-left: -2px; }
-  #toast { left: 0; right: 0; top: 22%; text-align: center; font-size: 26px; opacity: 0; transition: opacity .3s; }
-  #title, #card { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); text-align: center; background: rgba(8,14,28,.7); padding: 24px 36px; border-radius: 10px; }
-  #card { display: none; }
-  h1 { margin: 0 0 8px; font-size: 30px; }
+  .hud { position: fixed; pointer-events: none; text-shadow: 0 1px 8px rgba(5, 10, 30, .65); transition: opacity .6s; }
+  body.title .hud, body.end .hud, body.loading .hud { opacity: 0 !important; }
+
+  /* the dawn bar */
+  #dawn { left: 50%; top: 26px; width: min(38vw, 520px); transform: translateX(-50%); }
+  #dawnbar { position: relative; height: 3px; background: rgba(160, 185, 255, .22); border-radius: 2px; }
+  #dawnsun { position: absolute; left: 0; top: 0; bottom: 0; width: 0; border-radius: 2px; background: linear-gradient(90deg, rgba(255, 150, 90, .15), #ffb469); }
+  #dawnsun::after { content: ''; position: absolute; right: -6px; top: -5px; width: 13px; height: 13px; border-radius: 50%; background: #ffd9a0; box-shadow: 0 0 14px 4px rgba(255, 170, 90, .75); }
+  #dawnme { position: absolute; top: -6px; width: 9px; height: 9px; margin-left: -6px; background: #fff; transform: rotate(45deg); border: 2px solid var(--ink); box-shadow: 0 0 8px rgba(255, 255, 255, .7); }
+  #dawnbar i { position: absolute; top: -3px; width: 1px; height: 9px; background: rgba(200, 215, 255, .35); }
+  #gap { margin-top: 12px; text-align: center; font-size: 12px; letter-spacing: .22em; text-transform: uppercase; opacity: .85; }
+  #gap b { font-weight: 600; color: var(--gold); }
+  #gap.behind b { color: #ff8f7a; }
+
+  #tl { left: 28px; top: 20px; font-size: 12px; letter-spacing: .24em; text-transform: uppercase; opacity: .8; }
+  #tl #clock { display: block; font-size: 22px; letter-spacing: .06em; margin-top: 4px; font-variant-numeric: tabular-nums; opacity: 1; }
+  #tr { right: 28px; top: 20px; text-align: right; }
+  #score { font-size: 26px; font-variant-numeric: tabular-nums; letter-spacing: .03em; }
+  #mult { display: inline-block; margin-right: 10px; font-size: 15px; color: var(--gold); font-weight: 600; }
+  #lanterns { font-size: 12px; letter-spacing: .2em; text-transform: uppercase; opacity: .8; margin-top: 2px; }
+  #lanterns::before { content: ''; display: inline-block; width: 7px; height: 7px; background: var(--gold); transform: rotate(45deg); margin-right: 9px; box-shadow: 0 0 8px var(--gold); }
+  #bl { left: 28px; bottom: 22px; font-size: 40px; font-weight: 300; font-variant-numeric: tabular-nums; line-height: 1; }
+  #bl small { font-size: 11px; letter-spacing: .24em; text-transform: uppercase; opacity: .75; margin-left: 6px; }
+
+  #toast { left: 0; right: 0; top: 24%; text-align: center; opacity: 0; transition: opacity .25s, transform .25s; transform: translateY(8px); }
+  #toast.on { opacity: 1; transform: none; }
+  #toast .n { font-family: var(--serif); font-size: 34px; letter-spacing: .12em; text-transform: uppercase; }
+  #toast .p { font-size: 17px; color: var(--gold); letter-spacing: .14em; margin-top: 2px; font-weight: 600; }
+  #legcard { left: 0; right: 0; top: 34%; text-align: center; opacity: 0; transition: opacity .9s; }
+  #legcard.on { opacity: 1; }
+  #legcard .k { font-size: 12px; letter-spacing: .5em; text-transform: uppercase; color: var(--gold); }
+  #legcard .n { font-family: var(--serif); font-size: clamp(34px, 5.2vw, 64px); letter-spacing: .2em; text-transform: uppercase; margin: 8px 0 6px; font-weight: 400; }
+  #legcard .l { font-family: var(--serif); font-style: italic; font-size: 18px; opacity: .9; }
+
+  .screen { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; flex-direction: column; text-align: center;
+    background: radial-gradient(ellipse at 50% 42%, rgba(6, 11, 28, .05) 0%, rgba(6, 11, 28, .6) 78%, rgba(6, 11, 28, .86) 100%); }
+  body.title #title, body.end #end, body.loading #loading { display: flex; }
+  #loading { background: #060b18; font-size: 12px; letter-spacing: .4em; text-transform: uppercase; opacity: .8; }
+  .screen h1 { font-family: var(--serif); font-weight: 400; font-size: clamp(38px, 7vw, 92px); letter-spacing: .24em; margin: 0 0 0 .24em; text-transform: uppercase; text-shadow: 0 2px 30px rgba(255, 160, 80, .35), 0 2px 12px rgba(0, 0, 0, .6); }
+  .screen .rule { width: 120px; height: 1px; background: var(--gold); margin: 22px auto; box-shadow: 0 0 10px var(--gold); }
+  .screen .sub { font-family: var(--serif); font-style: italic; font-size: clamp(16px, 1.7vw, 21px); max-width: 34em; line-height: 1.5; text-shadow: 0 1px 10px rgba(0, 0, 0, .8); }
+  .keys { display: grid; grid-template-columns: auto auto; gap: 9px 18px; margin: 34px auto 0; font-size: 13px; letter-spacing: .12em; text-transform: uppercase; text-align: left; align-items: center; text-shadow: 0 1px 6px rgba(0, 0, 0, .9); }
+  .keys span:nth-child(odd) { text-align: right; }
+  kbd { display: inline-block; min-width: 1.5em; padding: 3px 8px; margin: 0 2px; border: 1px solid rgba(255, 255, 255, .55); border-radius: 5px; font: 600 12px var(--sans); text-align: center; background: rgba(10, 18, 40, .55); }
+  .go { margin-top: 38px; font-size: 14px; letter-spacing: .4em; text-transform: uppercase; color: var(--gold); animation: pulse 2.4s ease-in-out infinite; text-shadow: 0 0 14px rgba(255, 170, 90, .6); }
+  @keyframes pulse { 50% { opacity: .45; } }
+  #end h1 { font-size: clamp(26px, 3.6vw, 48px); letter-spacing: .12em; margin: 0; max-width: 22em; line-height: 1.25; }
+  #stats { display: grid; grid-template-columns: repeat(5, auto); gap: 6px 44px; margin-top: 8px; }
+  #stats div { font-size: 11px; letter-spacing: .26em; text-transform: uppercase; opacity: .75; }
+  #stats b { display: block; font: 300 34px var(--sans); letter-spacing: .02em; opacity: 1; margin-top: 6px; color: #fff; font-variant-numeric: tabular-nums; }
+  #medal { font-family: var(--serif); font-style: italic; font-size: 20px; color: var(--gold); margin-top: 26px; }
+  #vig { position: fixed; inset: 0; pointer-events: none; background: radial-gradient(ellipse at 50% 50%, rgba(0, 0, 0, 0) 62%, rgba(3, 6, 20, .34) 100%); }
+  #fade { position: fixed; inset: 0; pointer-events: none; background: #060b18; opacity: 0; transition: opacity .35s; }
+  #touch { display: none; }
+  @media (pointer: coarse) {
+    #touch { display: block; position: fixed; inset: 0; }
+    #touch div { position: absolute; bottom: 4vh; width: 17vw; height: 17vw; max-width: 110px; max-height: 110px; border-radius: 50%; border: 1px solid rgba(255, 255, 255, .4); background: rgba(10, 18, 40, .3); display: flex; align-items: center; justify-content: center; font-size: 12px; letter-spacing: .15em; text-transform: uppercase; }
+    #tL { left: 4vw; } #tR { left: 24vw; } #tJ { right: 4vw; } #tB { right: 24vw; }
+    body.title #touch div, body.end #touch div { opacity: 0; }
+    .keys { display: none; }
+  }
 </style>
 </head>
-<body>
+<body class="loading">
 <div id="app"></div>
-<div class="hud" id="tl"><span id="leg"></span> &nbsp; <span id="clock"></span></div>
-<div class="hud" id="dawn"><div id="dawnsun"></div><div id="dawnme"></div></div>
-<div class="hud" id="tr"><span id="score">0</span> <span id="mult"></span></div>
-<div class="hud" id="bl"><span id="speed">0</span> <small>km/h</small></div>
-<div class="hud" id="toast"></div>
-<div id="title"><h1>THE LANTERN RUN</h1>
-<p>Carry the flame down the mountain before the sun arrives.</p>
-<p>A / D steer &nbsp; W tuck &nbsp; S brake &nbsp; Space jump &nbsp; Shift grab (in the air, A / D spin)</p>
-<p><b>Enter to drop in</b></p></div>
-<div id="card"></div>
+<div id="vig"></div>
+<div class="hud" id="tl"><span id="leg"></span><span id="clock"></span></div>
+<div class="hud" id="dawn"><div id="dawnbar"><i style="left:25.6%"></i><i style="left:51.1%"></i><i style="left:76.7%"></i><div id="dawnsun"></div><div id="dawnme"></div></div><div id="gap"></div></div>
+<div class="hud" id="tr"><span id="mult"></span><span id="score">0</span><div id="lanterns">0</div></div>
+<div class="hud" id="bl"><span id="speed">0</span><small>km/h</small></div>
+<div class="hud" id="toast"><div class="n"></div><div class="p"></div></div>
+<div class="hud" id="legcard"><div class="k"></div><div class="n"></div><div class="l"></div></div>
+<div id="touch"><div id="tL">Left</div><div id="tR">Right</div><div id="tB">Brake</div><div id="tJ">Jump</div></div>
+<div id="fade"></div>
+<div class="screen" id="loading">Lighting the flame</div>
+<div class="screen" id="title">
+  <h1>The Lantern Run</h1>
+  <div class="rule"></div>
+  <div class="sub">On the longest night a flame is lit at the summit of the Hallowhorn.<br>Carry it down to the village before the sun arrives.</div>
+  <div class="keys">
+    <span><kbd>A</kbd><kbd>D</kbd> or <kbd>&larr;</kbd><kbd>&rarr;</kbd></span><span>Carve</span>
+    <span><kbd>W</kbd> / <kbd>S</kbd></span><span>Tuck for speed / Brake</span>
+    <span><kbd>Space</kbd></span><span>Jump &mdash; hold to crouch, release to pop</span>
+    <span>in the air <kbd>A</kbd><kbd>D</kbd> + <kbd>Shift</kbd></span><span>Spin and grab</span>
+  </div>
+  <div class="go" id="goline">Press Enter to drop in</div>
+</div>
+<div class="screen" id="end">
+  <h1 id="endline"></h1>
+  <div class="rule"></div>
+  <div id="stats"></div>
+  <div id="medal"></div>
+  <div class="go">Press Enter to ride again</div>
+</div>
 <script type="module" src="./src/main.js"></script>
 </body>
 </html>

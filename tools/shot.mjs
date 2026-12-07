@@ -10,7 +10,7 @@ try {
   browser = await chromium.launch({ headless: true, args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--enable-unsafe-swiftshader'] });
   const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
   const errs = [];
-  page.on('console', (m) => { if (m.type() === 'error' || m.type() === 'warning') errs.push(m.text().slice(0, 300)); });
+  page.on('console', (m) => { if (['error','warning','info'].includes(m.type())) errs.push(m.text().slice(0, 300)); });
   page.on('pageerror', (e) => errs.push('PAGEERROR ' + String(e).slice(0, 400)));
   await page.goto(base + (query ? '?' + query : ''), { waitUntil: 'load', timeout: 15000 });
   await page.waitForFunction(() => window.__lr, null, { timeout: 10000 });

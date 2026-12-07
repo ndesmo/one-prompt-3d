@@ -177,8 +177,26 @@ def material(name, color=(0.8, 0.8, 0.8), roughness=0.8, metallic=0.0,
     if base_tex is not None:
         tex = nt.nodes.new("ShaderNodeTexImage")
         tex.image = base_tex
-        tex.location = (-400, 200)
-        nt.links.new(tex.outputs[0], base)
+        tex.location = (-700, 200)
+        if vertex_color:
+            # base colour = texture x vertex colour (glTF: baseColorTexture x COLOR_0)
+            mixn = nt.nodes.new("ShaderNodeMix")
+            mixn.location = (-250, 200)
+            for prop, want in (("data_type", "RGBA"), ("blend_type", "MULTIPLY")):
+                ids = [e.identifier for e in mixn.bl_rna.properties[prop].enum_items]
+                if want in ids:
+                    setattr(mixn, prop, want)
+            ins = [i for i in mixn.inputs if i.type == "RGBA" and i.enabled]
+            fac = next(i for i in mixn.inputs if i.type == "VALUE" and i.enabled)
+            fac.default_value = 1.0
+            col_out = next(o for o in mixn.outputs if o.type == "RGBA" and o.enabled)
+            for l in list(base.links):
+                nt.links.remove(l)
+            nt.links.new(tex.outputs[0], ins[0])
+            nt.links.new(vc.outputs[0], ins[1])
+            nt.links.new(col_out, base)
+        else:
+            nt.links.new(tex.outputs[0], base)
     nrm_in = _input(bsdf, "Normal")
     if normal_tex is not None:
         tex = nt.nodes.new("ShaderNodeTexImage")
@@ -307,6 +325,7 @@ class Builder:
 
     def build(self, name, materials, color_attr="Color", sharp_angle=None,
               use_colors=True):
+        remove_object(name)
         me = bpy.data.meshes.new(name)
         me.from_pydata([tuple(v) for v in self.verts], [], self.faces)
         for m in materials:
@@ -349,6 +368,135 @@ def triangulate(ob):
     bm.to_mesh(ob.data)
     bm.free()
     ob.data.update()
+
+
+def weighted_normals(ob, smooth_angle=math.radians(50.0)):
+    """Area-weighted custom normals: big facets stay flat, bevels round off."""
+    me = ob.data
+    acc = {}
+    for p in me.polygons:
+        for vi in p.vertices:
+            acc.setdefault(vi, []).append((p.normal.copy(), p.area))
+    cos_lim = math.cos(smooth_angle)
+    out = []
+    for p in me.polygons:
+        for vi in p.vertices:
+            n = Vector((0, 0, 0))
+            for fn, area in acc[vi]:
+                if fn.dot(p.normal) >= cos_lim:
+                    n += fn * area
+            out.append(tuple(n.normalized()) if n.length > 1e-9 else tuple(p.normal))
+    me.normals_split_custom_set(out)
+    me.update()
+
+
+def box_uv(co, normal, scale):
+    """Box-projected UV for a point on a face with the given normal."""
+    ax, ay, az = abs(normal[0]), abs(normal[1]), abs(normal[2])
+    if az >= ax and az >= ay:
+        return (co[0] / scale, co[1] / scale)
+    if ax >= ay:
+        return (co[1] / scale + 0.37, co[2] / scale)
+    return (co[0] / scale + 0.71, co[2] / scale)
+
+
+SNOW = (0.86, 0.90, 0.97)
+SNOW_SHADE = (0.55, 0.64, 0.82)
+
+
+def drape_cap(b, bvh, rng, centre, radius, mat=0, segs=10, rings=3, thick=0.14,
+              min_nz=0.45, max_drop=0.6, top=50.0, squash=1.0):
+    """Lay a snow cap on whatever `bvh` (a BVHTree) holds, under a disc at
+    centre=(x, y). Each spoke is pulled in until it rests on an up-facing
+    surface, so the snow sits on ledges and stops at steep faces."""
+    cx, cy = centre
+    down = Vector((0, 0, -1))
+    hit0 = bvh.ray_cast(Vector((cx, cy, top)), down)
+    if hit0[0] is None:
+        return
+    zc = hit0[0].z
+    off = rng.uniform(0, 6.28)
+    c = b.v((cx, cy, zc + thick), SNOW, (0, 0, 1), 0.4)
+    prev = None
+    first = None
+    for i in range(segs):
+        a = off + 2 * math.pi * i / segs
+        ca, sa = math.cos(a), math.sin(a) * squash
+        r_max = radius * rng.uniform(0.78, 1.15)
+        # walk outwards until the surface turns steep, steps down or ends
+        r_ok = r_max * 0.12
+        z_last = zc
+        steps = 14
+        bad = 0
+        for step in range(1, steps + 1):
+            r = r_max * step / steps
+            h = bvh.ray_cast(Vector((cx + ca * r, cy + sa * r, top)), down)
+            if h[0] is None or abs(h[0].z - z_last) > max_drop * 0.4 or h[0].z < zc - max_drop:
+                break
+            if h[1].z < min_nz:
+                bad += 1            # a narrow chamfer may be bridged, a wall may not
+                if bad > 2:
+                    break
+                continue
+            bad = 0
+            r_ok = r
+            z_last = h[0].z
+        spoke = []
+        zprev = zc
+        for k in range(1, rings + 1):
+            u = k / rings
+            r = r_ok * u
+            x, y = cx + ca * r, cy + sa * r
+            h = bvh.ray_cast(Vector((x, y, top)), down)
+            z = h[0].z if (h[0] is not None and h[0].z > zc - max_drop * 1.5) else zprev
+            zprev = z
+            lift = thick * (1.0 - u * u) + (0.035 if k < rings else -0.03)
+            col = tuple(SNOW[j] + (SNOW_SHADE[j] - SNOW[j]) * (u ** 2) * 0.8 for j in range(3))
+            nz = 1.0 - 0.6 * u
+            spoke.append(b.v((x, y, z + lift), col, (ca * (1 - nz), sa * (1 - nz), nz), 0.5))
+        if prev is not None:
+            _cap_strip(b, c, prev, spoke, mat)
+        else:
+            first = spoke
+        prev = spoke
+    _cap_strip(b, c, prev, first, mat)
+
+
+def _cap_strip(b, c, s0, s1, mat):
+    up = (0, 0, 1)
+    b.f((c, s0[0], s1[0]), mat, up=up)
+    for k in range(len(s0) - 1):
+        b.f((s0[k], s0[k + 1], s1[k + 1], s1[k]), mat, up=up)
+
+
+def bvh_from_builder(b):
+    from mathutils.bvhtree import BVHTree
+    polys = []
+    for f in b.faces:
+        for k in range(1, len(f) - 1):
+            polys.append((f[0], f[k], f[k + 1]))
+    return BVHTree.FromPolygons([tuple(v) for v in b.verts], polys)
+
+
+def stone_images(repo):
+    """Poly Haven 'dark_rock_02' (CC0): base colour (1024, lifted to a dark
+    grey-brown) and normal map (512), re-saved as JPEG and packed."""
+    import numpy as np
+
+    def lift(px):
+        rgb = px[:, :, :3]
+        grey = rgb.mean(axis=2, keepdims=True)
+        rgb = grey + (rgb - grey) * 0.9            # slightly less saturated
+        rgb = np.power(np.clip(rgb, 0, 1), 0.80) * 1.25
+        rgb = rgb * np.array([1.03, 1.0, 0.96], dtype=np.float32)
+        px[:, :, :3] = rgb
+        return px
+
+    diff = bpy.data.images.get("stone_diff") or derived_image(
+        repo, "stone_diff", polyhaven_file(repo, "dark_rock_02", "diff"), 1024, fn=lift)
+    nor = bpy.data.images.get("stone_nor") or derived_image(
+        repo, "stone_nor", polyhaven_file(repo, "dark_rock_02", "nor_gl"), 512, non_color=True)
+    return diff, nor
 
 
 # --------------------------------------------------------------------------
