@@ -61,6 +61,15 @@ float lrGlint(vec2 xz, float cell, vec3 vd){
   vec4 d1 = texture2D(uDetail, lrU * 0.31);
   vec4 d2 = texture2D(uDetail, vec2(lrU.x * 0.9 + lrU.y * 0.35, lrU.y * 0.9 - lrU.x * 0.35) * vec2(0.034, 0.052));
   vec4 d3 = texture2D(uDetail, lrU.yx * 0.0113 + 0.37);
+  { // steep faces take the same textures projected from the side, so they never stretch down a wall
+    float lrS = smoothstep(0.35, 0.7, vMat.x);
+    if (lrS > 0.0) {
+      vec2 w = vec2(lrP.x * 0.6 + lrP.z, lrP.y * 1.2);
+      d1 = mix(d1, texture2D(uDetail, w * 0.31), lrS);
+      d2 = mix(d2, texture2D(uDetail, w * vec2(0.041, 0.047) + 0.21), lrS);
+      d3 = mix(d3, texture2D(uDetail, w.yx * 0.0127 + 0.61), lrS);
+    }
+  }
   float farK = 1.0 - smoothstep(500.0, 2200.0, lrDist);
   vec4 f1 = texture2D(uDetail, lrU * 0.0031 + 0.11), f2 = texture2D(uDetail, lrU.yx * 0.00083 + 0.53);
   float farN = (f1.b - 0.5) * 0.55 + (f2.a - 0.5) * 0.5 + (f1.a - 0.5) * 0.3;
@@ -84,7 +93,7 @@ float lrGlint(vec2 xz, float cell, vec3 vd){
   normal = normalize(normal + mat3(viewMatrix) * vec3(dn.x, 0.0, dn.y));
 `);
     sh.fragmentShader = sh.fragmentShader.replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
-  roughnessFactor = mix(mix(0.8, 0.22, lrIce), 0.92, lrRock);`);
+  roughnessFactor = mix(mix(0.8, 0.4, lrIce), 0.92, lrRock);`);
     sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', `
   {
     vec3 vdW = normalize(cameraPosition - lrP);
