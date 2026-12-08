@@ -104,7 +104,9 @@ export class RiderView {
     this.tumble = wipe ? this.tumble + sim.wipeSpin * dt : 0;
     const edge = L * 0.52 * Math.min(1, sp / 7) * (1 - this.air * 0.7);
     this.tilt.rotation.set(this.tumble, 0, -edge);
-    this.tilt.position.y = wipe ? 0.5 * Math.sin(Math.min(1, (1.25 - sim.wipeT) / 1.25) * Math.PI) : 0;
+    // tumble about the middle of the body, not the board, so the rider is never rolled under the snow
+    const tc = 0.8;
+    this.tilt.position.set(0, wipe ? tc * (1 - Math.cos(this.tumble)) + 0.35 * Math.sin(Math.min(1, (1.25 - sim.wipeT) / 1.25) * Math.PI) : 0, wipe ? -tc * Math.sin(this.tumble) : 0);
 
     for (const n in b) { b[n].position.copy(R[n].p); b[n].quaternion.copy(R[n].q); }
     // Pose in model space: X across (toes are -X), Y up, Z toward the nose.

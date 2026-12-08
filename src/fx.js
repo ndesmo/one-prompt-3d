@@ -27,13 +27,13 @@ export class Powder {
       vertexShader: `attribute vec2 aData; varying float vA; varying vec3 vW; uniform float uScale;
         void main(){ vW = position; vec4 mv = modelViewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * mv;
           float f = aData.x; vA = f <= 0.0 ? 0.0 : smoothstep(0.0, 0.12, f) * (1.0 - f) ;
-          gl_PointSize = f <= 0.0 ? 0.0 : min(aData.y * (0.5 + 1.6 * f) * uScale / max(-mv.z, 0.5), 220.0); }`,
+          gl_PointSize = f <= 0.0 ? 0.0 : min(aData.y * (0.5 + 1.6 * f) * uScale / max(-mv.z, 0.5), 170.0); }`,
       fragmentShader: `varying float vA; varying vec3 vW; uniform vec3 uAmb, uLanternPos, uLanternCol, uSunCol, uMoonCol; uniform vec4 uSunPlane; uniform float uSunSoft;
-        void main(){ vec2 q = gl_PointCoord - 0.5; float r = length(q) * 2.0; float a = smoothstep(1.0, 0.1, r); a *= a;
+        void main(){ vec2 q = gl_PointCoord - 0.5; float r = length(q) * 2.0; float a = exp(-r * r * 3.2) * smoothstep(1.0, 0.6, r);
           float ld = distance(vW, uLanternPos);
           float sm = smoothstep(-uSunSoft, uSunSoft, dot(uSunPlane.xyz, vW) + uSunPlane.w);
           vec3 col = uAmb + uMoonCol * 0.7 + uSunCol * sm * 0.35 + uLanternCol * (1.1 / (1.0 + ld * ld * 0.3));
-          gl_FragColor = vec4(col * 0.85, a * vA * 0.24);
+          gl_FragColor = vec4(col * 0.85, a * vA * 0.3);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
         }`,
@@ -172,7 +172,7 @@ export class LanternGlows {
         void main(){ vUv = uv; vec4 c = modelViewMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);
           float s = length(instanceMatrix[0].xyz); vI = aLit;
           c.xy += position.xy * s; gl_Position = projectionMatrix * c; }`,
-      fragmentShader: `uniform sampler2D uMap; varying vec2 vUv; varying float vI; void main(){ vec4 t = texture2D(uMap, vUv); gl_FragColor = vec4(mix(vec3(0.16, 0.3, 0.62) * t.a * t.a, t.rgb * t.a * 0.9, vI), 1.0);
+      fragmentShader: `uniform sampler2D uMap; varying vec2 vUv; varying float vI; void main(){ vec4 t = texture2D(uMap, vUv); gl_FragColor = vec4(mix(vec3(0.3, 0.52, 1.0) * t.a * t.a, t.rgb * t.a * 0.9, vI), 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,
@@ -194,7 +194,7 @@ export class LanternGlows {
   set(i, k) {
     const L = this.lanterns[i];
     this.headPos(L, this.v);
-    this.m.compose(this.v, this.q.identity(), this.s.setScalar(Math.max(k, 0.5) * 2.6)); this.halo.setMatrixAt(i, this.m); this.lit.array[i] = Math.min(1, k);
+    this.m.compose(this.v, this.q.identity(), this.s.setScalar(Math.max(k, 0.75) * 2.6)); this.halo.setMatrixAt(i, this.m); this.lit.array[i] = Math.min(1, k);
     C.normal(L.x, L.z, this.tmp); this.nn.set(this.tmp.x, this.tmp.y, this.tmp.z);
     this.q.setFromUnitVectors(this.up, this.nn);
     this.m.compose(this.v.set(L.x, meshHeight(L.x, L.z) + 0.08, L.z), this.q, this.s.set(k * 13, 1, k * 13)); this.pool.setMatrixAt(i, this.m);

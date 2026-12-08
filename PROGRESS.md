@@ -4,7 +4,7 @@
 
 Milestones 1 to 3 (Playable, The look, Complete) are done and live: title, four legs, the
 ride into the village, the brazier being lit, the wave of windows and the results card, with
-both endings (flame first, or sun first). Milestone 4 (Polished) is in progress.
+both endings (flame first, or sun first). Milestone 4 (Polished) is reached in the sense the prompt defines (see README, "What was verified").
 
 The game: THE LANTERN RUN, a snowboard descent at dawn (see DESIGN.md).
 
@@ -22,7 +22,7 @@ Fresh-player reviews (a subagent that sees only the running build and DESIGN.md)
 | Blender `generate_3d` | fails: no generator is switched on. Not used. |
 | Local image generation (FLUX schnell) | works (was busy with another session at first) |
 | Playwright MCP browser | in use by another session on this machine; I use `tools/shot.mjs` instead |
-| GitHub Pages deploy | pushes do not start the workflow; `gh workflow run deploy.yml --ref main` works |
+| GitHub Pages deploy | early pushes did not start the workflow and needed `gh workflow run deploy.yml --ref main`; later pushes deploy by themselves |
 
 ## How to check things quickly
 
@@ -47,13 +47,30 @@ Fresh-player reviews (a subagent that sees only the running build and DESIGN.md)
 11. HUD hard to read over bright mountains, title key list wrapped, a stray sliver by the rider on the title (the board lying flat on a slope), grab paid too much. Fixed.
 12. Rocks are dark blobs at night. Not fixed.
 
+## Review 2: findings and what was done
+
+The reviewer played legs 1 to 3 and most of leg 4 with real keys; it did not reach the village.
+
+1. Trees beside the camera filled the screen with shards. Fixed: a wider no-draw zone round the camera and the line to the rider (seen in frames).
+2. Off the side, the rider was pinned against a tree at 16 km/h. Fixed: a soft touch turns the board along the obstacle; out of bounds is 26 m past the edge instead of 46 m.
+3. Steep walls smeared. Changed again: all steep ground takes side-projected textures. Better in frames, not perfect.
+4. A wipe-out rolled the rider under the snow. Fixed: the tumble turns about the body's middle.
+5. Unlit lanterns still faint. Changed: larger, brighter cold halo. Not re-reviewed.
+6. Lantern burnt the jacket out. Changed: the light is held 0.55 m out from the body. Not re-reviewed.
+7. Magenta sunlit slopes on leg 1. Changed: early sun colour less saturated.
+8. Powder as round discs. Changed: softer falloff, smaller maximum size.
+9. Glacier and Home Run undersell their themes. Not fixed.
+10. Score changes without a visible reason, small score text. Not fixed.
+
 ## Weak / to do next (in order)
 
-1. Audio is unheard by me (I can only check that it runs without errors).
-2. Pacing is tuned against the test bot (6:40, 179 s ahead of dawn), not a human.
-3. Trees and rocks are low-poly close to the camera; valley walls show mesh-sized shading steps.
-4. Touch controls are wired but were never tried on a phone.
-5. The village has cabins only: no fences, barns or people.
+1. Nobody has played it by hand. Fun, difficulty and pacing are tuned against a bot (6:40, 179 s ahead of dawn) and two scripted reviewers.
+2. Audio is unheard by me (I can only check that it runs without errors).
+3. The Glacier is a snow gully with blue blocks, not the ice half-pipe DESIGN.md describes; the Home Run has cabins only (no fences, barns, people).
+4. Trees and rocks are low-poly close to the camera; valley walls show mesh-sized shading steps.
+5. Trick and score feedback is thin (a toast, small score text).
+6. Touch controls are wired but were never tried on a phone.
+7. The fixes for review 2 were checked by me in frames, not by a third fresh reviewer.
 
 ## Notes
 

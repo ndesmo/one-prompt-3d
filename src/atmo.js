@@ -54,8 +54,8 @@ export function lit(mat, extra) {
 // ---------- dawn keyframes over p = clock / T_DAWN ----------
 export const T_DAWN = C.DAWN_START + C.FINISH_Z / C.DAWN_SPEED;
 const K = [
-  { p: 0.0, zen: 0x050a20, hor: 0x1b3768, glow: 0x2c6590, glowA: 0.35, stars: 1.0, moon: 0x7f9fe8, moonI: 0.95, sun: 0xff6a4a, sunI: 2.0, sky: 0x3a5aa0, gnd: 0x1a2a52, hemiI: 1.0, fog: 0x1a2f5a, exp: 1.05 },
-  { p: 0.2, zen: 0x0a1640, hor: 0x345690, glow: 0xd27f8e, glowA: 0.75, stars: 0.7, moon: 0x86a4ea, moonI: 0.8, sun: 0xff6f4e, sunI: 2.3, sky: 0x4467b0, gnd: 0x20305c, hemiI: 1.1, fog: 0x263f72, exp: 1.05 },
+  { p: 0.0, zen: 0x050a20, hor: 0x1b3768, glow: 0x2c6590, glowA: 0.35, stars: 1.0, moon: 0x7f9fe8, moonI: 0.95, sun: 0xff8c6a, sunI: 2.0, sky: 0x3a5aa0, gnd: 0x1a2a52, hemiI: 1.0, fog: 0x1a2f5a, exp: 1.05 },
+  { p: 0.2, zen: 0x0a1640, hor: 0x345690, glow: 0xd27f8e, glowA: 0.75, stars: 0.7, moon: 0x86a4ea, moonI: 0.8, sun: 0xff9070, sunI: 2.3, sky: 0x4467b0, gnd: 0x20305c, hemiI: 1.1, fog: 0x263f72, exp: 1.05 },
   { p: 0.42, zen: 0x16306c, hor: 0x6d86b8, glow: 0xff9a78, glowA: 1.0, stars: 0.15, moon: 0x90aaf0, moonI: 0.45, sun: 0xff8456, sunI: 2.7, sky: 0x587cc4, gnd: 0x2c3c68, hemiI: 1.2, fog: 0x4a6498, exp: 1.0 },
   { p: 0.62, zen: 0x2a4f98, hor: 0x9aaed0, glow: 0xffb884, glowA: 1.0, stars: 0.0, moon: 0x90aaf0, moonI: 0.15, sun: 0xffa266, sunI: 3.1, sky: 0x6f93d4, gnd: 0x3a4a74, hemiI: 1.25, fog: 0x7f98c2, exp: 0.95 },
   { p: 0.85, zen: 0x3d70c0, hor: 0xbccbe0, glow: 0xffd8a4, glowA: 1.0, stars: 0.0, moon: 0x90aaf0, moonI: 0.0, sun: 0xffc088, sunI: 3.4, sky: 0x86a8e0, gnd: 0x4a5a80, hemiI: 1.3, fog: 0xa9bcd8, exp: 0.92 },

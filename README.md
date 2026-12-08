@@ -49,14 +49,24 @@ Look-around shortcuts: `?leg=1..4`, `?z=<metres>`, `?t=<clock seconds>`.
 ## What was verified, and how
 
 - **By test:** `npm run playthrough` drives a real browser with real key events from the title
-  to the ending card. `node test/sim-smoke.mjs` runs the simulation alone.
-- **In rendered frames:** each leg, the title and the ending were looked at in screenshots at
-  1280x720; the frame rate there was 60 fps on the development machine's GPU.
-- **Opinion only:** that it looks good. Nobody has yet said whether it is fun; the sound has
-  not been heard by its author.
+  to the ending card, locally and against the public page (last result: 6:40, 114 of 114
+  lanterns, no falls, in about 15 s of wall time using a time-step hook).
+  `node test/sim-smoke.mjs` runs the simulation alone.
+- **In rendered frames:** the title, each leg, a tree crash, riding off the side, the first
+  kicker and both endings were looked at in screenshots at 1280x720, at 60 fps on the
+  development machine's GPU. Two reviews by a fresh agent that saw only the running build
+  found the problems listed in `PROGRESS.md`; most were fixed, and the fixes for the second
+  review were checked only by their author.
+- **Opinion only:** that it looks good. No person has played it, so nobody has said whether it
+  is fun or fair, and the sound has never been heard.
 
 ## Still weak
 
-See `PROGRESS.md` for the current list.
+- Tuned against a bot, not a person: the dawn may be too easy or too hard to beat.
+- The Glacier is less icy and the village emptier than the design describes.
+- Trees and rocks are plainly low-poly up close; steep valley walls show coarse shading.
+- Trick feedback is thin. Touch controls are untested on a real phone.
+
+`PROGRESS.md` has the full list.
 
 Licence: Apache-2.0.

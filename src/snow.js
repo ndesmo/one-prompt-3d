@@ -57,12 +57,12 @@ float lrGlint(vec2 xz, float cell, vec3 vd){
     sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
   vec3 lrP = vLrWorld;
   float lrDist = length(vViewPosition);
-  vec2 lrU = lrP.xz + lrP.y * vec2(0.57, 0.81); // height feeds the lookup so steep faces do not smear
+  vec2 lrU = lrP.xz;
   vec4 d1 = texture2D(uDetail, lrU * 0.31);
   vec4 d2 = texture2D(uDetail, vec2(lrU.x * 0.9 + lrU.y * 0.35, lrU.y * 0.9 - lrU.x * 0.35) * vec2(0.034, 0.052));
   vec4 d3 = texture2D(uDetail, lrU.yx * 0.0113 + 0.37);
   { // steep faces take the same textures projected from the side, so they never stretch down a wall
-    float lrS = smoothstep(0.35, 0.7, vMat.x);
+    float lrS = smoothstep(0.1, 0.55, vMat.x);
     if (lrS > 0.0) {
       vec2 w = vec2(lrP.x * 0.6 + lrP.z, lrP.y * 1.2);
       d1 = mix(d1, texture2D(uDetail, w * 0.31), lrS);

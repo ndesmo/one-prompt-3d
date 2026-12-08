@@ -36,7 +36,7 @@ export function newSim(opts = {}) {
 function wipe(s, why) {
   if (s.wipeT > 0) return;
   s.wipeT = 1.25; s.wipes++; s.streak = 0; s.mult = 1; s.charge = 0; s.grab = false;
-  s.wipeSpin = (s.tick % 2 ? 1 : -1) * 9;
+  s.wipeSpin = (s.tick % 2 ? 1 : -1) * 10.05; // two full turns over the 1.25 s
   s.events.push({ type: 'wipe', why });
 }
 
@@ -198,6 +198,10 @@ export function step(s, inp) {
           const hard = -vd > 3.5;
           s.vx -= ux * vd * 1.3; s.vz -= uz * vd * 1.3;
           if (hard) { s.vx *= 0.45; s.vz *= 0.45; s.impact = 1; wipe(s, o.type); }
+          else if (s.wipeT <= 0 && s.ground) { // a soft touch turns the board along the obstacle, downhill, so nobody is pinned against it
+            let tx = -uz, tz = ux; if (tz < 0) { tx = -tx; tz = -tz; }
+            s.yaw += wrap(Math.atan2(tx, tz + 0.35) - s.yaw) * 0.2;
+          }
         }
       }
     }
@@ -219,7 +223,7 @@ export function step(s, inp) {
   const leg = C.legAt(s.z);
   if (leg !== s.leg && s.mode === 'run') { s.leg = leg; s.legTimes.push(s.clock); s.events.push({ type: 'leg', leg }); }
   const d = s.x - C.cx(s.z);
-  const out = Math.abs(d) > C.halfW(s.z) + 46 || s.z < -6 || s.y < C.height(s.x, s.z) - 3;
+  const out = Math.abs(d) > C.halfW(s.z) + 26 || s.z < -6 || s.y < C.height(s.x, s.z) - 3;
   s.oobT = out ? s.oobT + dt : 0;
   if (s.oobT > 0.4) { s.wipes++; respawn(s); }
   if (s.mode === 'run' && s.z >= C.FINISH_Z) {

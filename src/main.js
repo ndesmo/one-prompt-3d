@@ -285,7 +285,11 @@ function render(alpha, dt, now) {
   rider.position.set(rx, ry, rz);
   rider.updateWorldMatrix(true, false);
   riderView.update(sim, dt, now / 1000);
-  glow.position.copy(riderView.lanternPos); glow.position.y = Math.max(glow.position.y - 0.25, C.height(glow.position.x, glow.position.z) + 1.0); // never so close to the snow that it burns out
+  glow.position.copy(riderView.lanternPos);
+  { // hold the light a little out from the body, or it burns the jacket out at this range
+    const ox = glow.position.x - rx, oz = glow.position.z - rz, ol = Math.hypot(ox, oz) || 1;
+    glow.position.x += (ox / ol) * 0.55; glow.position.z += (oz / ol) * 0.55;
+  } glow.position.y = Math.max(glow.position.y - 0.25, C.height(glow.position.x, glow.position.z) + 1.0); // never so close to the snow that it burns out
   updateCamera(dt, rx, ry, rz);
   camera.updateMatrixWorld();
   U.uLanternPos.value.copy(glow.position); glow.intensity = 11 - 5 * clamp(atmo.p || 0, 0, 1); // the flame matters less as the day comes up
