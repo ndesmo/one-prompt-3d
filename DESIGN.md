@@ -181,3 +181,22 @@ with a medal, then offers another run.
 ## Decisions
 
 (appended as the work goes on)
+
+- **The dawn cannot be lost by standing still for long.** The sunline moves at 16.4 m/s from
+  30 s after the start; the test bot finishes about three minutes ahead of it. Reaching the
+  village late is still an ending (the fire is lit all the same), not a fail screen.
+- **Lanterns light when you pass within 11 m**, not on touch: at 70 km/h a tighter gate read
+  as unfair in play.
+- **The camera follows the route, not the board.** After the first review, where over-steering
+  left the camera staring at the slope, the chase camera faces down the valley and only leans
+  toward the heading. It sits off to one side so the rider's front and the lantern are seen.
+- **You cannot ride back up the mountain.** Turns fade out as the board comes square across
+  the route, and a nearly stopped board swings back downhill by itself.
+- **Kickers are marked with flagged wands and a dyed lip.** A snow ramp on a snow slope at
+  night could not be seen in time otherwise.
+- **Trees between the camera and the rider are not drawn.** Chosen over a camera that dodges,
+  which made the view jump about in the Pinewood.
+- **`generate_3d` was not available** (no generator switched on), so every model is built by
+  a script in `blender/`. Two Poly Haven CC0 textures are used (see ASSETS.md).
+- **Left out after all:** rails, people in the village, a second trick button, music beyond
+  the pad and bells.
