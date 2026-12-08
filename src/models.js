@@ -4,6 +4,12 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { lit } from './atmo.js';
 
 const loader = new GLTFLoader();
+// spruce needles are near-black in the model; lift them to a readable blue-green
+const needles = (sh) => {
+  sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+  diffuseColor.rgb += vec3(0.035, 0.085, 0.075) * (1.0 - smoothstep(0.08, 0.45, diffuseColor.g));`);
+};
+needles.key = 'needles';
 export async function loadGLB(name) {
   const gltf = await loader.loadAsync(`./models/${name}.glb`);
   gltf.scene.updateMatrixWorld(true);
@@ -18,7 +24,7 @@ export async function loadStatic(name) {
     return parts.map((m) => {
       const geo = m.geometry.clone().applyMatrix4(m.matrixWorld);
       const mat = m.material; mat.name = mat.name || name;
-      if (mat.isMeshStandardMaterial) { mat.envMapIntensity = 0; mat.metalness = Math.min(mat.metalness, 0.6); lit(mat); }
+      if (mat.isMeshStandardMaterial) { mat.envMapIntensity = 0; mat.metalness = Math.min(mat.metalness, 0.6); lit(mat, /Spruce/.test(mat.name) ? needles : undefined); }
       if (mat.name === 'Granite') mat.color.setScalar(1.7);
       return { geo, mat, name: m.name };
     });

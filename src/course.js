@@ -44,7 +44,7 @@ const T = {
   slope: bake([[-500, -38], [-60, -34], [-14, 0], [8, 2], [40, 15], [140, 23], [330, 25], [700, 15],
     [1000, 20], [1250, 13], [1500, 21], [1800, 13], [2150, 18], [2400, 13], [2800, 17], [3100, 10],
     [3500, 18], [3900, 11], [4300, 16], [4600, 13], [5000, 16], [5400, 10], [5800, 17], [6200, 11],
-    [6600, 15], [6900, 10], [7300, 13], [7700, 8], [8100, 11], [8500, 7], [8800, 5], [8960, 2],
+    [6600, 15], [6900, 11], [7300, 14], [7700, 10.5], [8100, 12.5], [8500, 9], [8800, 5.5], [8960, 2],
     [9000, 0], [9140, 0], [9300, 3], [9900, 2]]),
   halfW: bake([[-500, 20], [0, 12], [120, 16], [420, 70], [1500, 85], [2100, 55], [2380, 27], [3250, 30],
     [3600, 62], [4400, 55], [4700, 46], [5600, 40], [6400, 50], [7000, 62], [8300, 44], [8720, 13],
@@ -104,6 +104,7 @@ export const kickers = [];
 const kickBuckets = new Map();
 {
   const rnd = mulberry32(SEED ^ 0x51ed);
+  kickers.push({ z: 262, d: lineD(270), len: 11, h: 1.5, wid: 9 }); // one early, on the line, to teach the jump
   let z = 520;
   while (z < 8500) {
     const leg = legAt(z);
@@ -123,6 +124,19 @@ const kickBuckets = new Map();
       kickBuckets.get(b).push(k);
     }
   });
+}
+// 0..1 across the last metres of a kicker's ramp, for the dyed line on its lip
+export function kickLip(x, z) {
+  const list = kickBuckets.get(Math.floor(z / BUCKET));
+  if (!list) return 0;
+  const d = x - cx(z);
+  let m = 0;
+  for (const k of list) {
+    const s = z - k.z;
+    if (s < k.len - 2.6 || s > k.len + 0.4 || Math.abs(d - k.d) > k.wid * 0.5 + 0.5) continue;
+    m = Math.max(m, 1);
+  }
+  return m;
 }
 function kickerH(z, d) {
   const list = kickBuckets.get(Math.floor(z / BUCKET));

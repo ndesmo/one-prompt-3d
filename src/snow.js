@@ -51,25 +51,27 @@ float lrGlint(vec2 xz, float cell, vec3 vd){
   vec2 fwv = fwidth(g); float aa = smoothstep(0.8, 0.25, max(fwv.x, fwv.y));
   float r = lrH(id), r2 = lrH(id + 7.31);
   float tw = smoothstep(0.80, 1.0, sin(r * 6.2831 + dot(vd, vec3(41.0, 23.0, 29.0)) * (2.0 + r2 * 4.0)));
-  return aa * step(0.86, r2) * tw * smoothstep(0.3, 0.05, length(f + (vec2(r, r2) - 0.5) * 0.4));
+  return aa * step(0.9, r2) * tw * smoothstep(0.3, 0.05, length(f + (vec2(r, r2) - 0.5) * 0.4));
 }
 ` + sh.fragmentShader;
     sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
   vec3 lrP = vLrWorld;
   float lrDist = length(vViewPosition);
-  vec4 d1 = texture2D(uDetail, lrP.xz * 0.31);
-  vec4 d2 = texture2D(uDetail, vec2(lrP.x * 0.9 + lrP.z * 0.35, lrP.z * 0.9 - lrP.x * 0.35) * vec2(0.034, 0.052));
-  vec4 d3 = texture2D(uDetail, lrP.zx * 0.0113 + 0.37);
+  vec2 lrU = lrP.xz + lrP.y * vec2(0.57, 0.81); // height feeds the lookup so steep faces do not smear
+  vec4 d1 = texture2D(uDetail, lrU * 0.31);
+  vec4 d2 = texture2D(uDetail, vec2(lrU.x * 0.9 + lrU.y * 0.35, lrU.y * 0.9 - lrU.x * 0.35) * vec2(0.034, 0.052));
+  vec4 d3 = texture2D(uDetail, lrU.yx * 0.0113 + 0.37);
   float farK = 1.0 - smoothstep(500.0, 2200.0, lrDist);
-  vec4 f1 = texture2D(uDetail, lrP.xz * 0.0031 + 0.11), f2 = texture2D(uDetail, lrP.zx * 0.00083 + 0.53);
+  vec4 f1 = texture2D(uDetail, lrU * 0.0031 + 0.11), f2 = texture2D(uDetail, lrU.yx * 0.00083 + 0.53);
   float farN = (f1.b - 0.5) * 0.55 + (f2.a - 0.5) * 0.5 + (f1.a - 0.5) * 0.3;
   float lrRock = smoothstep(0.42, 0.58, vMat.x + mix(farN, (d3.a - 0.5) * 0.5 + (d2.b - 0.5) * 0.25, farK));
   d2 = mix(vec4(0.5, 0.5, f1.b, f2.a), d2, farK); d3 = mix(vec4(0.5, 0.5, f2.b, 0.5), d3, farK);
   float lrIce = smoothstep(0.45, 0.6, vMat.y + (d3.b - 0.5) * 0.7);
   lrIce *= 1.0 - lrRock;
-  vec3 rockCol = mix(vec3(0.20, 0.20, 0.24), vec3(0.38, 0.35, 0.35), d2.a) * (0.6 + 0.8 * d1.b);
+  vec3 rockCol = mix(vec3(0.20, 0.20, 0.24), vec3(0.38, 0.35, 0.35), d2.a) * (0.6 + 0.8 * mix(0.5, d1.b, smoothstep(120.0, 25.0, lrDist)));
   rockCol = mix(rockCol, vec3(0.8, 0.84, 0.92), smoothstep(0.55, 0.8, mix(f1.a * 0.7 + f2.b * 0.5, d2.b + d1.a * 0.25, smoothstep(170.0, 40.0, lrDist))) * 0.6);
-  vec3 snowCol = vec3(0.86, 0.90, 0.97) * (0.93 + 0.07 * d3.b) * (0.9 + 0.1 * vMat.z);
+  vec3 snowCol = vec3(0.86, 0.90, 0.97) * (0.93 + 0.07 * d3.b) * (0.9 + 0.1 * max(vMat.z, 0.0));
+  snowCol = mix(snowCol, vec3(0.80, 0.16, 0.10), clamp(-vMat.z, 0.0, 1.0) * 0.85); // dyed lip of a kicker
   vec3 iceCol = mix(vec3(0.30, 0.55, 0.72), vec3(0.55, 0.78, 0.90), d2.b);
   diffuseColor.rgb = mix(mix(snowCol, iceCol, lrIce), rockCol, lrRock);
 `);
@@ -77,7 +79,7 @@ float lrGlint(vec2 xz, float cell, vec3 vd){
   float nearK = smoothstep(90.0, 10.0, lrDist);
   vec2 dn = (d1.rg - 0.5) * (0.22 * nearK) + (d2.rg - 0.5) * 0.3 + (d3.rg - 0.5) * 0.35;
   dn += ((f1.rg - 0.5) * 1.6 + (f2.rg - 0.5) * 1.2) * (1.0 - farK);
-  dn = mix(dn, (d1.rg - 0.5) * 1.3 * nearK + (d2.rg - 0.5) * 1.5 + (d3.rg - 0.5) * 1.2, lrRock);
+  dn = mix(dn, (d1.rg - 0.5) * 1.3 * nearK + (d2.rg - 0.5) * 0.7 + (d3.rg - 0.5) * 1.0 + (f1.rg - 0.5) * 1.0, lrRock);
   dn *= 1.0 - 0.75 * lrIce;
   normal = normalize(normal + mat3(viewMatrix) * vec3(dn.x, 0.0, dn.y));
 `);
@@ -86,10 +88,10 @@ float lrGlint(vec2 xz, float cell, vec3 vd){
     sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', `
   {
     vec3 vdW = normalize(cameraPosition - lrP);
-    float gl = lrGlint(lrP.xz, 30.0, vdW) + lrGlint(lrP.xz, 11.0, vdW) * 0.5;
+    float gl = lrGlint(lrP.xz, 52.0, vdW) + lrGlint(lrP.xz, 24.0, vdW) * 0.6;
     float ld = distance(lrP, uLanternPos);
     vec3 glCol = uMoonCol * 1.6 + uSunCol * lrSunMask() * 0.6 + uLanternCol * (9.0 / (1.0 + ld * ld * 0.1));
-    outgoingLight += gl * glCol * (1.0 - lrRock) * (1.0 - 0.6 * lrIce) * 0.9;
+    outgoingLight += gl * glCol * (1.0 - lrRock) * (1.0 - 0.6 * lrIce) * 0.45;
   }
 #include <opaque_fragment>`);
   };
@@ -105,5 +107,6 @@ export function snowMask(C, fbm, smooth) {
     const glacier = smooth((z - 2250) / 250) * smooth((4500 - z) / 300);
     c[1] = glacier * (0.36 + smooth((0.97 - ny) / 0.1) * 0.5) ;
     c[2] = 0.5 + fbm(x / 60, z / 60, 2, 9) * 0.5;
+    const lip = C.kickLip(x, z); if (lip > 0) c[2] = -lip;
   };
 }

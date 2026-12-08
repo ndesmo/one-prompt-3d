@@ -89,6 +89,11 @@ export function step(s, inp) {
       if (dc < 0 && c < 0.15) tr *= clamp((c + 0.5) / 0.65, 0, 1);
     }
     s.yaw -= s.lean * tr * dt;
+    // nearly stopped and pointing across or up the hill: the board swings back down the route
+    if (ctrl && !brake && sp < 6) {
+      const off = wrap(s.yaw - C.centreYaw(s.z));
+      s.yaw -= clamp(off, -1, 1) * (1 - sp / 6) * (steer === 0 ? 3 : 1.6) * dt;
+    }
 
     // board forward f and side sd in the ground plane
     let fx = Math.sin(s.yaw), fz = Math.cos(s.yaw), fy = -(fx * n.x + fz * n.z) / n.y;
@@ -162,10 +167,10 @@ export function step(s, inp) {
     s.wipeT -= dt;
     if (s.wipeT <= 0) {
       s.wipeT = 0;
-      const hv = Math.hypot(s.vx, s.vz);
-      s.yaw = hv > 2 ? Math.atan2(s.vx, s.vz) : C.centreYaw(s.z);
-      if (Math.cos(s.yaw - C.centreYaw(s.z)) < 0.2) s.yaw = C.centreYaw(s.z);
-      if (hv < 4) { s.vx = Math.sin(s.yaw) * 4; s.vz = Math.cos(s.yaw) * 4; }
+      // get up facing the lantern line, clear of whatever was hit
+      s.yaw = Math.atan2(clamp(C.lineX(s.z + 30) - s.x, -34, 34), 30);
+      const hv = Math.max(5, Math.min(9, Math.hypot(s.vx, s.vz)));
+      s.vx = Math.sin(s.yaw) * hv; s.vz = Math.cos(s.yaw) * hv;
     }
   }
 
@@ -233,9 +238,9 @@ function land(s, vn) {
   const spins = Math.round(Math.abs(s.spin) / Math.PI) * 180;
   let pts = 0, name = '';
   if (spins >= 180) { pts += spins * 1.4; name = String(spins); }
-  if (s.grabT > 0.25) { pts += 120 + s.grabT * 260; name = name ? name + ' Grab' : 'Grab'; }
+  if (s.grabT > 0.25) { pts += 40 + s.grabT * 200; name = name ? name + ' Grab' : 'Grab'; }
   if (s.airT > 0.9) { pts += (s.airT - 0.9) * 160; if (!name) name = 'Big Air'; }
-  if (pts > 0) {
+  if (pts > 0 && s.tick > 360) {
     pts = Math.round(pts * s.mult);
     s.score += pts; s.bestTrick = Math.max(s.bestTrick, pts);
     s.events.push({ type: 'trick', name, pts, sw });

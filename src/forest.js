@@ -33,8 +33,8 @@ export class Forest {
     return rec;
   }
   dropChunk(b) { this.chunks.delete(b); }
-  update(x, z, bucket) {
-    if (!this.ok || this.frame++ % 6) return;
+  update(x, z, bucket, cam) {
+    if (!this.ok || this.frame++ % 2) return;
     const b0 = Math.floor(z / bucket);
     const counts = this.pool.map(() => 0);
     for (const [b, rec] of this.chunks) {
@@ -43,7 +43,9 @@ export class Forest {
       for (const t of rec.trees) {
         const dx = t.o.x - x, dz = t.o.z - z, d2 = dx * dx + dz * dz;
         const want = close && d2 < (t.near ? FAR * FAR : NEAR * NEAR) && dz > -40 && counts[t.ki] < CAP;
-        if (want) { this.pool[t.ki].setMatrixAt(counts[t.ki]++, this.matrix(t, this.kinds[t.ki])); }
+        // a tree the camera is about to pass through is not drawn at all
+        const cx = t.o.x - cam.x, cz = t.o.z - cam.z, hide = want && cx * cx + cz * cz < 20;
+        if (want && !hide) { this.pool[t.ki].setMatrixAt(counts[t.ki]++, this.matrix(t, this.kinds[t.ki])); }
         if (want !== t.near) { t.near = want; t.im.setMatrixAt(t.i, want ? ZERO : this.matrix(t, this.kinds[t.ki])); t.im.instanceMatrix.needsUpdate = true; dirty = true; }
       }
     }

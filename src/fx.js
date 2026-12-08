@@ -91,7 +91,7 @@ export class Track {
       vertexShader: `attribute vec2 aT; varying vec2 vT; void main(){ vT = aT; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
       fragmentShader: `varying vec2 vT; void main(){ float e = 1.0 - abs(vT.y); float groove = smoothstep(0.0, 0.5, e);
         float rim = smoothstep(0.25, 0.0, e) * 0.0;
-        vec3 dark = mix(vec3(1.0), vec3(0.50, 0.58, 0.78), groove * vT.x);
+        vec3 dark = mix(vec3(1.0), vec3(0.62, 0.69, 0.85), groove * vT.x);
         gl_FragColor = vec4(dark + rim, 1.0); }`,
     });
     this.mesh = new THREE.Mesh(g, this.mat);
@@ -121,8 +121,8 @@ export class Track {
     const on = sim.ground && sim.wipeT <= 0;
     // side vector of the board
     const sx = Math.cos(yaw), sz = -Math.sin(yaw);
-    const w = 0.11 + Math.min(0.5, Math.abs(sim.spray) * 0.32 + sim.brake * 0.5);
-    this.push(sim.x, sim.z, sx, sz, w, on && this.wasGround ? 0.85 : 0);
+    const w = 0.085 + Math.min(0.5, Math.abs(sim.spray) * 0.32 + sim.brake * 0.5);
+    this.push(sim.x, sim.z, sx, sz, w, on && this.wasGround ? 0.8 : 0);
     this.wasGround = on;
   }
 }
@@ -167,11 +167,11 @@ export class LanternGlows {
     const quad = new THREE.PlaneGeometry(1, 1);
     this.halo = new THREE.InstancedMesh(quad, new THREE.ShaderMaterial({
       uniforms: { uMap: { value: tex } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-      vertexShader: `varying vec2 vUv; varying float vI;
+      vertexShader: `attribute float aLit; varying vec2 vUv; varying float vI;
         void main(){ vUv = uv; vec4 c = modelViewMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);
-          float s = length(instanceMatrix[0].xyz); vI = s > 0.01 ? 1.0 : 0.0;
+          float s = length(instanceMatrix[0].xyz); vI = aLit;
           c.xy += position.xy * s; gl_Position = projectionMatrix * c; }`,
-      fragmentShader: `uniform sampler2D uMap; varying vec2 vUv; varying float vI; void main(){ vec4 t = texture2D(uMap, vUv); gl_FragColor = vec4(t.rgb * t.a * 0.9 * vI, 1.0);
+      fragmentShader: `uniform sampler2D uMap; varying vec2 vUv; varying float vI; void main(){ vec4 t = texture2D(uMap, vUv); gl_FragColor = vec4(mix(vec3(0.16, 0.3, 0.62) * t.a * t.a, t.rgb * t.a * 0.9, vI), 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,
@@ -185,6 +185,7 @@ export class LanternGlows {
     this.m = new THREE.Matrix4(); this.q = new THREE.Quaternion(); this.v = new THREE.Vector3(); this.s = new THREE.Vector3();
     this.up = new THREE.Vector3(0, 1, 0); this.nn = new THREE.Vector3(); this.tmp = { x: 0, y: 1, z: 0 };
     this.t = new Float32Array(n); // light-up animation, 0 = dark
+    this.lit = new THREE.InstancedBufferAttribute(new Float32Array(n), 1); quad.setAttribute('aLit', this.lit);
     scene.add(this.halo, this.pool);
     this.sync(new Uint8Array(n));
   }
@@ -192,14 +193,14 @@ export class LanternGlows {
   set(i, k) {
     const L = this.lanterns[i];
     this.headPos(L, this.v);
-    this.m.compose(this.v, this.q.identity(), this.s.setScalar(k * 2.6)); this.halo.setMatrixAt(i, this.m);
+    this.m.compose(this.v, this.q.identity(), this.s.setScalar(Math.max(k, 0.5) * 2.6)); this.halo.setMatrixAt(i, this.m); this.lit.array[i] = Math.min(1, k);
     C.normal(L.x, L.z, this.tmp); this.nn.set(this.tmp.x, this.tmp.y, this.tmp.z);
     this.q.setFromUnitVectors(this.up, this.nn);
     this.m.compose(this.v.set(L.x, meshHeight(L.x, L.z) + 0.08, L.z), this.q, this.s.set(k * 13, 1, k * 13)); this.pool.setMatrixAt(i, this.m);
   }
   sync(mask) {
     for (let i = 0; i < this.lanterns.length; i++) { this.t[i] = mask[i] ? 1 : 0; this.set(i, this.t[i]); }
-    this.halo.instanceMatrix.needsUpdate = this.pool.instanceMatrix.needsUpdate = true;
+    this.halo.instanceMatrix.needsUpdate = this.pool.instanceMatrix.needsUpdate = this.lit.needsUpdate = true;
   }
   light(i) { this.t[i] = 0.02; }
   update(dt) {
@@ -211,7 +212,7 @@ export class LanternGlows {
         this.set(i, nt < 1 ? 1 + 0.6 * Math.sin(nt * Math.PI) * (1 - nt) + (nt - 1) * (1 - nt) : 1); dirty = true;
       }
     }
-    if (dirty) this.halo.instanceMatrix.needsUpdate = this.pool.instanceMatrix.needsUpdate = true;
+    if (dirty) this.halo.instanceMatrix.needsUpdate = this.pool.instanceMatrix.needsUpdate = this.lit.needsUpdate = true;
   }
 }
 

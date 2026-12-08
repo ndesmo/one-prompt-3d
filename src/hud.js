@@ -14,6 +14,10 @@ export function toast(name, pts, t = 1.7) {
   el.toast.children[0].textContent = name; el.toast.children[1].textContent = pts ? `+${pts}` : '';
   el.toast.classList.add('on'); toastT = t;
 }
+export function hint(text, t = 3.2) {
+  el.toast.children[0].textContent = ''; el.toast.children[1].textContent = text;
+  el.toast.classList.add('on'); toastT = t;
+}
 export function legCard(i) {
   const L = C.LEGS[i];
   el.legcard.children[0].textContent = `Part ${ROMAN[i]} of IV`; el.legcard.children[1].textContent = L.name; el.legcard.children[2].textContent = L.line;
