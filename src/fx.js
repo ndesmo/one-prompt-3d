@@ -148,10 +148,11 @@ export class ContactShadow {
   }
   update(x, y, z, yaw) {
     const h = meshHeight(x, z), air = Math.max(0, y - h);
-    C.normal(x, z, this.tmp); this.n.set(this.tmp.x, this.tmp.y, this.tmp.z);
+    // lie on the drawn triangles, not the analytic surface, or part of the quad sinks under the snow
+    const e = 1.1; this.n.set(meshHeight(x - e, z) - meshHeight(x + e, z), 2 * e, meshHeight(x, z - e) - meshHeight(x, z + e)).normalize();
     this.q.setFromUnitVectors(this.up, this.n);
     this.mesh.quaternion.copy(this.q); this.mesh.rotateY(yaw);
-    this.mesh.position.set(x, h + 0.05, z);
+    this.mesh.position.set(x, (meshHeight(x - e, z) + meshHeight(x + e, z) + meshHeight(x, z - e) + meshHeight(x, z + e) + 2 * h) / 6 + 0.06, z);
     const s = 1 + air * 0.25;
     this.mesh.scale.set(1.3 * s, 1, 2.3 * s);
     this.mesh.material.opacity = clamp(1 - air * 0.12, 0.25, 1);

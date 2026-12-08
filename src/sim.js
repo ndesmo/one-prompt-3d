@@ -27,6 +27,7 @@ export function newSim(opts = {}) {
     litMask: new Uint8Array(C.lanterns.length),
   };
   s.py = s.y; s.pyaw = s.yaw;
+  C.normal(s.x, s.z, n); s.nx = n.x; s.ny = n.y; s.nz = n.z; // stand on the slope from the first frame
   while (s.nextLantern < C.lanterns.length && C.lanterns[s.nextLantern].z < z) s.nextLantern++;
   if (opts.speed) { s.vx = Math.sin(s.yaw) * opts.speed; s.vz = Math.cos(s.yaw) * opts.speed; s.mode = 'run'; }
   return s;

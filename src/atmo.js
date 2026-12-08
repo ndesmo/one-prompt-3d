@@ -160,7 +160,7 @@ export class Atmosphere {
     // shadow plane through the route at sunZ
     const sz = C.sunZ(clock), sx = C.cx(sz), sy = C.baseY(sz);
     const nx = -this.sunHoriz.x * Math.sin(el), ny = Math.cos(el), nz = -this.sunHoriz.z * Math.sin(el);
-    U.uSunPlane.value.set(nx, ny, nz, -(nx * sx + ny * sy + nz * sz));
+    U.uSunPlane.value.set(nx, ny, nz, -(nx * sx + ny * sy + nz * sz) + Math.max(0, sz - C.FINISH_Z + 120) * 0.45); // past the village the plane keeps dropping so the flat valley floor stays lit
     U.uSunSoft.value = 22;
     // moonlight (unshadowed), in view space
     this.col.lerpColors(a.moon, b.moon, t).multiplyScalar(lerpK(a, b, t, 'moonI'));

@@ -272,7 +272,7 @@ let acc = 0, last = performance.now(), fps = 60, tumble = 0;
 function render(alpha, dt, now) {
   const rx = lerp(sim.px, sim.x, alpha), rz = lerp(sim.pz, sim.z, alpha);
   // draw the board on the rendered mesh, which differs from the analytic surface by a few centimetres
-  const ry = lerp(sim.py, sim.y, alpha) + (sim.ground ? meshHeight(rx, rz) - C.height(rx, rz) : 0);
+  const ry = lerp(sim.py, sim.y, alpha) + (sim.ground ? meshHeight(rx, rz) - C.height(rx, rz) + 0.035 : 0);
   let dyaw = sim.yaw - sim.pyaw; dyaw = Math.atan2(Math.sin(dyaw), Math.cos(dyaw));
   const yaw = sim.pyaw + dyaw * alpha;
   // orient the rider to the ground when riding, upright in the air
@@ -334,7 +334,7 @@ window.__lr = {
       aheadX: C.lineX(sim.z + 14 + Math.hypot(sim.vx, sim.vz) * 0.8), // where the lantern line is, for the test bot
     };
   },
-  lineX: (z) => C.lineX(z),
+  lineX: (z) => C.lineX(z), scene, camera, THREE,
   info: () => ({ finishZ: C.FINISH_Z, lanterns: C.lanterns.length, renderer: renderer.info.render, mem: renderer.info.memory }),
 };
 

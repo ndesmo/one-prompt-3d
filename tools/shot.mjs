@@ -14,7 +14,7 @@ try {
   page.on('pageerror', (e) => errs.push('PAGEERROR ' + String(e).slice(0, 400)));
   await page.goto(base + (query ? '?' + query : ''), { waitUntil: 'load', timeout: 15000 });
   await page.waitForFunction(() => window.__lr, null, { timeout: 10000 });
-  if (js) await page.evaluate(js);
+  if (js) { const r = await page.evaluate(js); if (r !== undefined) console.log("eval:", r); }
   await page.waitForTimeout(parseFloat(wait) * 1000);
   await page.screenshot({ path: `.playwright-mcp/${name}.png` });
   const st = await page.evaluate(() => ({ ...window.__lr.state(), fps: Math.round(window.__lr.fps()), info: window.__lr.info() }));
