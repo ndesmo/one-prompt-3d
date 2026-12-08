@@ -89,6 +89,10 @@ export function step(s, inp) {
       const dc = -(Math.cos(s.yaw) * n.x - Math.sin(s.yaw) * n.z) * s.lean;
       if (dc < 0 && c < 0.15) tr *= clamp((c + 0.5) / 0.65, 0, 1);
     }
+    { // and nobody carves back up the route: a turn dies out as the board comes square across it
+      const off0 = wrap(s.yaw - C.centreYaw(s.z));
+      if (-s.lean * off0 > 0 && Math.abs(off0) > 1.0) tr *= clamp((1.45 - Math.abs(off0)) / 0.45, 0, 1);
+    }
     s.yaw -= s.lean * tr * dt;
     // nearly stopped and pointing across or up the hill: the board swings back down the route
     if (ctrl && !brake && sp < 6) {

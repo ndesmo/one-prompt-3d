@@ -44,7 +44,13 @@ export class Forest {
         const dx = t.o.x - x, dz = t.o.z - z, d2 = dx * dx + dz * dz;
         const want = close && d2 < (t.near ? FAR * FAR : NEAR * NEAR) && dz > -40 && counts[t.ki] < CAP;
         // a tree the camera is about to pass through is not drawn at all
-        const cx = t.o.x - cam.x, cz = t.o.z - cam.z, hide = want && cx * cx + cz * cz < 20;
+        // (nearest point on the camera-to-rider line, so nothing stands between the two either)
+        let hide = false;
+        if (want && d2 < 400) {
+          const sx = x - cam.x, sz = z - cam.z, u = Math.max(0, Math.min(1, ((t.o.x - cam.x) * sx + (t.o.z - cam.z) * sz) / (sx * sx + sz * sz + 1e-6)));
+          const cx = t.o.x - cam.x - sx * u, cz = t.o.z - cam.z - sz * u, r = 1.2 + t.o.h * 0.2;
+          hide = cx * cx + cz * cz < r * r * (1 - u * 0.55);
+        }
         if (want && !hide) { this.pool[t.ki].setMatrixAt(counts[t.ki]++, this.matrix(t, this.kinds[t.ki])); }
         if (want !== t.near) { t.near = want; t.im.setMatrixAt(t.i, want ? ZERO : this.matrix(t, this.kinds[t.ki])); t.im.instanceMatrix.needsUpdate = true; dirty = true; }
       }
